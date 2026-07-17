@@ -1,0 +1,14 @@
+# Go build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+/practice/**/hello
+!/practice/**/hello/
+
+# OS
+.DS_Store
+**/.DS_Store
