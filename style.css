@@ -1,0 +1,261 @@
+:root {
+  --bg: #f7f8fa;
+  --sidebar-bg: #1b2432;
+  --sidebar-text: #aebacd;
+  --sidebar-active: #2e3b52;
+  --card: #ffffff;
+  --text: #2a3140;
+  --muted: #6b7385;
+  --accent: #0d7d68;
+  --accent-light: #e2f3ef;
+  --border: #e3e6ec;
+  --code-bg: #161b26;
+  --warn-bg: #fff6e5;
+  --warn-border: #f0c36d;
+  --tip-bg: #e8f4fd;
+  --tip-border: #7cbdea;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.9;
+}
+
+.layout { display: flex; min-height: 100vh; }
+
+/* ---- sidebar ---- */
+#sidebar {
+  width: 260px;
+  flex-shrink: 0;
+  background: var(--sidebar-bg);
+  color: var(--sidebar-text);
+  padding: 24px 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+#sidebar .logo {
+  color: #fff;
+  font-weight: 700;
+  font-size: 17px;
+  padding: 0 20px 16px;
+  display: block;
+  text-decoration: none;
+  border-bottom: 1px solid #2e3b52;
+  margin-bottom: 12px;
+}
+#sidebar .logo small { display: block; font-weight: 400; font-size: 11px; color: var(--sidebar-text); }
+#sidebar .section {
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #5d6b84;
+  padding: 14px 20px 4px;
+}
+#sidebar a.ch {
+  display: block;
+  color: var(--sidebar-text);
+  text-decoration: none;
+  font-size: 13.5px;
+  padding: 7px 20px;
+  border-left: 3px solid transparent;
+}
+#sidebar a.ch:hover { background: #232e42; color: #fff; }
+#sidebar a.ch.active {
+  background: var(--sidebar-active);
+  color: #fff;
+  border-left-color: #2fbf9f;
+}
+#sidebar a.ch .num {
+  display: inline-block;
+  width: 22px;
+  color: #5d6b84;
+  font-size: 12px;
+}
+#sidebar a.ch.active .num { color: #2fbf9f; }
+
+/* ---- main ---- */
+main {
+  flex: 1;
+  min-width: 0;
+  padding: 40px 48px 80px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+article h1 {
+  font-size: 30px;
+  margin: 0 0 6px;
+  line-height: 1.4;
+}
+.chapter-label {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+.lead {
+  color: var(--muted);
+  font-size: 15px;
+  margin-bottom: 32px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 24px;
+}
+article h2 {
+  font-size: 22px;
+  margin: 48px 0 16px;
+  padding-left: 12px;
+  border-left: 4px solid var(--accent);
+}
+article h3 {
+  font-size: 17px;
+  margin: 32px 0 12px;
+}
+article p { margin: 12px 0; }
+article ul, article ol { padding-left: 24px; }
+article li { margin: 6px 0; }
+article code {
+  background: #eceff4;
+  color: #c7254e;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+}
+article pre {
+  background: var(--code-bg);
+  border-radius: 10px;
+  padding: 18px 20px;
+  overflow-x: auto;
+  line-height: 1.65;
+  margin: 16px 0;
+}
+article pre code {
+  background: none;
+  color: #d8dee9;
+  padding: 0;
+  font-size: 13px;
+}
+.filename {
+  display: inline-block;
+  background: #2b3547;
+  color: #9fb0c9;
+  font-size: 12px;
+  font-family: Menlo, Consolas, monospace;
+  padding: 3px 12px;
+  border-radius: 6px 6px 0 0;
+  margin-bottom: -14px;
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- boxes ---- */
+.box {
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin: 18px 0;
+  font-size: 14.5px;
+}
+.box .box-title { font-weight: 700; display: block; margin-bottom: 4px; }
+.box.tip { background: var(--tip-bg); border: 1px solid var(--tip-border); }
+.box.tip .box-title { color: #1565a7; }
+.box.warn { background: var(--warn-bg); border: 1px solid var(--warn-border); }
+.box.warn .box-title { color: #a06a00; }
+.box.goal { background: var(--accent-light); border: 1px solid #9fd6c9; }
+.box.goal .box-title { color: var(--accent); }
+
+/* ---- tables ---- */
+article table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 16px 0;
+  font-size: 14px;
+  background: var(--card);
+}
+article th, article td {
+  border: 1px solid var(--border);
+  padding: 8px 14px;
+  text-align: left;
+}
+article th { background: #eef1f5; font-size: 13px; }
+
+/* ---- pager ---- */
+#pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 64px;
+  border-top: 1px solid var(--border);
+  padding-top: 24px;
+}
+#pager a {
+  flex: 1;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 18px;
+  text-decoration: none;
+  color: var(--text);
+  font-size: 14px;
+}
+#pager a:hover { border-color: var(--accent); }
+#pager a small { display: block; color: var(--muted); font-size: 11px; }
+#pager a.next { text-align: right; }
+
+/* ---- home ---- */
+.hero {
+  background: linear-gradient(135deg, #1b2432, #0d7d68);
+  color: #fff;
+  border-radius: 16px;
+  padding: 40px 44px;
+  margin-bottom: 36px;
+}
+.hero h1 { font-size: 32px; margin: 0 0 8px; }
+.hero p { color: #cfe6df; margin: 0; font-size: 15px; }
+.card-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 24px 0;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 22px;
+  text-decoration: none;
+  color: var(--text);
+  display: block;
+  transition: box-shadow .15s, transform .15s;
+}
+.card:hover { box-shadow: 0 6px 18px rgba(20,40,70,.08); transform: translateY(-2px); }
+.card .ch-num { color: var(--accent); font-weight: 700; font-size: 12px; letter-spacing: 1px; }
+.card h3 { margin: 4px 0 6px; font-size: 16px; }
+.card p { margin: 0; font-size: 13px; color: var(--muted); }
+
+/* ---- diagram ---- */
+.diagram {
+  background: var(--card);
+  border: 1px dashed #b8c0cd;
+  border-radius: 10px;
+  padding: 18px;
+  text-align: center;
+  font-family: Menlo, Consolas, monospace;
+  font-size: 13px;
+  white-space: pre;
+  overflow-x: auto;
+  line-height: 1.7;
+  margin: 16px 0;
+}
+
+@media (max-width: 860px) {
+  .layout { flex-direction: column; }
+  #sidebar { width: 100%; height: auto; position: static; }
+  main { padding: 24px 20px 60px; }
+  .card-grid { grid-template-columns: 1fr; }
+}

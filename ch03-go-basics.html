@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第3章 Goの文法基礎 | Go バックエンド入門</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">CHAPTER 03</span>
+<h1>Goの文法基礎</h1>
+<p class="lead">バックエンド開発で毎日使う文法だけに絞って学びます。JavaScriptとの違いを意識すると理解が早いです。コードはすべて <code>go run</code> で動かしながら読んでください。</p>
+
+<div class="box goal">
+  <span class="box-title">この章のゴール</span>
+  <ul>
+    <li>変数・型・関数・条件分岐・ループが書ける</li>
+    <li>構造体（struct）とスライス・マップを使える</li>
+    <li>Go流のエラー処理（<code>if err != nil</code>）を理解する</li>
+  </ul>
+</div>
+
+<h2>1. 変数と型</h2>
+<p>Goは<strong>静的型付け</strong>言語です。JavaScriptと違い、変数の型はコンパイル時に決まり、あとから変えられません。</p>
+<pre><code>package main
+
+import "fmt"
+
+func main() {
+    // 基本の宣言（型を明示）
+    var name string = "takahashi"
+    var age int = 28
+
+    // 型推論つきの短縮宣言（関数の中でだけ使える。実務ではほぼこれ）
+    city := "Tokyo"
+    height := 170.5 // float64 と推論される
+
+    fmt.Println(name, age, city, height)
+
+    // age = "二十八" // ← コンパイルエラー！ intの変数に文字列は入らない
+}</code></pre>
+
+<table>
+  <tr><th>Goの型</th><th>意味</th><th>JSでの感覚</th></tr>
+  <tr><td><code>string</code></td><td>文字列</td><td><code>"abc"</code></td></tr>
+  <tr><td><code>int</code></td><td>整数</td><td><code>42</code></td></tr>
+  <tr><td><code>float64</code></td><td>小数</td><td><code>3.14</code></td></tr>
+  <tr><td><code>bool</code></td><td>真偽値</td><td><code>true / false</code></td></tr>
+  <tr><td><code>error</code></td><td>エラー</td><td>throwする代わりに値として返す（後述）</td></tr>
+</table>
+
+<div class="box warn">
+  <span class="box-title">JSとの大きな違い</span>
+  <ul>
+    <li>宣言したのに<strong>使っていない変数はコンパイルエラー</strong>になる（コードが綺麗に保たれる）</li>
+    <li><code>null / undefined</code> の代わりに「ゼロ値」がある：<code>string</code>は<code>""</code>、<code>int</code>は<code>0</code>、<code>bool</code>は<code>false</code></li>
+    <li>セミコロンは書かない（自動挿入される）</li>
+  </ul>
+</div>
+
+<h2>2. 関数</h2>
+<p>Goの関数は<strong>戻り値の型を宣言</strong>します。そして<strong>複数の値を返せる</strong>のが特徴で、これがエラー処理の基盤になります。</p>
+<pre><code>// 引数の型は後ろに書く： name string
+func greet(name string) string {
+    return "こんにちは、" + name + "さん"
+}
+
+// 複数の値を返す（結果とエラーを一緒に返すのがGoの定番）
+func divide(a, b int) (int, error) {
+    if b == 0 {
+        return 0, fmt.Errorf("0では割れません")
+    }
+    return a / b, nil // nil = 「エラーなし」
+}
+
+func main() {
+    fmt.Println(greet("佐藤"))
+
+    result, err := divide(10, 2)
+    if err != nil {
+        fmt.Println("エラー:", err)
+        return
+    }
+    fmt.Println("結果:", result) // 結果: 5
+}</code></pre>
+
+<h2>3. Go流のエラー処理：if err != nil</h2>
+<p>JavaScriptは <code>try / catch</code> で例外を捕まえますが、Goには例外がありません。<strong>エラーは戻り値として受け取り、その場で <code>if</code> でチェック</strong>します。</p>
+<pre><code>// JavaScript の場合
+// try {
+//   const data = await readFile("a.txt");
+// } catch (e) { ... }
+
+// Go の場合
+data, err := os.ReadFile("a.txt")
+if err != nil {
+    // エラー時の処理。ログを出して返す、が基本
+    log.Println("読み込み失敗:", err)
+    return
+}
+fmt.Println(string(data))</code></pre>
+<div class="box tip">
+  <span class="box-title">最初は冗長に感じるけれど</span>
+  <code>if err != nil</code> はGoのコードに何百回も登場します。「エラーが起きうる場所がコード上で全部見える」のがメリットで、バックエンドのような「失敗があたりまえ（DB接続断、不正な入力…）」の世界と相性が良い設計です。
+</div>
+
+<h2>4. 条件分岐とループ</h2>
+<pre><code>score := 85
+
+// if：条件のカッコは不要
+if score >= 80 {
+    fmt.Println("合格")
+} else if score >= 60 {
+    fmt.Println("追試")
+} else {
+    fmt.Println("不合格")
+}
+
+// ループは for だけ（while も for で書く）
+for i := 0; i < 3; i++ {
+    fmt.Println("i =", i)
+}
+
+// while 相当
+n := 1
+for n < 100 {
+    n *= 2
+}
+
+// switch：break不要（自動で抜ける）
+switch score / 10 {
+case 10, 9:
+    fmt.Println("S")
+case 8:
+    fmt.Println("A")
+default:
+    fmt.Println("B以下")
+}</code></pre>
+
+<h2>5. スライス（＝JSの配列）</h2>
+<pre><code>// 作成
+fruits := []string{"apple", "banana", "cherry"}
+
+// 追加（JSの push。再代入が必要な点に注意）
+fruits = append(fruits, "grape")
+
+// 長さ
+fmt.Println(len(fruits)) // 4
+
+// ループ（JSの for...of ＋ index）
+for i, f := range fruits {
+    fmt.Println(i, f)
+}
+
+// indexが不要なら _ で捨てる（未使用変数エラーを避ける）
+for _, f := range fruits {
+    fmt.Println(f)
+}</code></pre>
+
+<h2>6. マップ（＝JSのオブジェクト/Map）</h2>
+<pre><code>// map[キーの型]値の型
+stock := map[string]int{
+    "apple":  3,
+    "banana": 10,
+}
+
+stock["cherry"] = 5      // 追加
+delete(stock, "banana")  // 削除
+
+// 存在チェック付きの取得（Goの定番イディオム）
+count, ok := stock["apple"]
+if ok {
+    fmt.Println("在庫:", count)
+} else {
+    fmt.Println("取り扱いなし")
+}</code></pre>
+
+<h2>7. 構造体（struct）</h2>
+<p>バックエンドで<strong>最重要</strong>の機能です。「ユーザー」「タスク」のようなデータのかたまりを型として定義します。クラスの代わりだと思ってください。データベースのテーブルの1行や、APIのJSONと1対1で対応させて使います。</p>
+<pre><code>// 型の定義。フィールド名が大文字始まり = 外部に公開される（重要！）
+type User struct {
+    ID    int
+    Name  string
+    Email string
+}
+
+// 構造体に紐づく関数 = メソッド。 (u User) の部分をレシーバと呼ぶ
+func (u User) Greet() string {
+    return "私は" + u.Name + "です"
+}
+
+func main() {
+    u := User{ID: 1, Name: "takahashi", Email: "taka@example.com"}
+    fmt.Println(u.Name)    // takahashi
+    fmt.Println(u.Greet()) // 私はtakahashiです
+
+    // 構造体のスライス = 「ユーザー一覧」。APIでよく使う形
+    users := []User{
+        {ID: 1, Name: "sato", Email: "sato@example.com"},
+        {ID: 2, Name: "suzuki", Email: "suzuki@example.com"},
+    }
+    for _, user := range users {
+        fmt.Println(user.ID, user.Name)
+    }
+}</code></pre>
+
+<div class="box warn">
+  <span class="box-title">大文字・小文字のルール（Goで一番ハマるポイント）</span>
+  Goでは<strong>名前の1文字目が大文字だとパッケージ外に公開（public）、小文字だと非公開（private）</strong>になります。<code>export</code> キーワードの代わりです。後の章でJSONに変換するとき、フィールドが小文字だとJSONに出てこない、というトラブルが頻発するので覚えておいてください。
+</div>
+
+<h2>8. 構造体とJSON</h2>
+<p>APIサーバーはJSONを返すので、構造体⇔JSONの変換は毎日使います。フィールドの後ろの <code>`json:"..."`</code> は「タグ」といい、JSONでのキー名を指定します。</p>
+<pre><code>package main
+
+import (
+    "encoding/json"
+    "fmt"
+)
+
+type Task struct {
+    ID    int    `json:"id"`
+    Title string `json:"title"`
+    Done  bool   `json:"done"`
+}
+
+func main() {
+    t := Task{ID: 1, Title: "Goを勉強する", Done: false}
+
+    // 構造体 → JSON（Marshal）
+    b, err := json.Marshal(t)
+    if err != nil {
+        fmt.Println("変換失敗:", err)
+        return
+    }
+    fmt.Println(string(b)) // {"id":1,"title":"Goを勉強する","done":false}
+
+    // JSON → 構造体（Unmarshal）。&t のように「ポインタ」を渡す
+    input := `{"id":2,"title":"MySQLを勉強する","done":true}`
+    var t2 Task
+    if err := json.Unmarshal([]byte(input), &t2); err != nil {
+        fmt.Println("解析失敗:", err)
+        return
+    }
+    fmt.Println(t2.Title, t2.Done) // MySQLを勉強する true
+}</code></pre>
+
+<h2>9. ポインタ（最小限だけ）</h2>
+<p><code>&x</code> は「xの置き場所（アドレス）」、<code>*T</code> は「Tのアドレスを入れる型」です。深入りは不要で、当面は次の2つだけ覚えれば大丈夫です。</p>
+<ul>
+  <li><code>json.Unmarshal(data, &t)</code> のように、<strong>関数に書き換えてもらいたい変数は <code>&</code> を付けて渡す</strong></li>
+  <li>メソッドで自分自身を書き換えたいときはレシーバを <code>(u *User)</code> にする</li>
+</ul>
+<pre><code>func (u *User) Rename(newName string) {
+    u.Name = newName // ポインタレシーバなので呼び出し元のuが書き換わる
+}</code></pre>
+
+<h2>10. 演習</h2>
+<ol>
+  <li><code>Book</code> 構造体（ID, Title, Price）を定義し、3冊分のスライスを作って合計金額を計算するプログラムを書く</li>
+  <li><code>Book</code> のスライスをJSONに変換して出力する（<code>json.MarshalIndent(books, "", "  ")</code> を使うと整形される）</li>
+  <li>価格が0円以下ならエラーを返す <code>NewBook(title string, price int) (Book, error)</code> 関数を書く</li>
+</ol>
+
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>

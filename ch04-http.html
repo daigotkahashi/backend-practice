@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第4章 GoでWebサーバーを作る | Go バックエンド入門</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">CHAPTER 04</span>
+<h1>GoでWebサーバーを作る</h1>
+<p class="lead">いよいよバックエンドらしいことをやります。Goの標準ライブラリ <code>net/http</code> だけで、HTTPサーバーとJSONを返すAPIを作ります。フレームワークは一切使いません。</p>
+
+<div class="box goal">
+  <span class="box-title">この章のゴール</span>
+  <ul>
+    <li>自分のMacでHTTPサーバーを起動し、ブラウザとcurlでアクセスできる</li>
+    <li>ハンドラ・ルーティングの概念を理解する</li>
+    <li>JSONを返すAPIと、JSONを受け取るAPIを書ける</li>
+  </ul>
+</div>
+
+<h2>1. 最小のWebサーバー</h2>
+<p>新しいプロジェクトを作ります。</p>
+<pre><code>mkdir webserver && cd webserver
+go mod init webserver</code></pre>
+<span class="filename">main.go</span>
+<pre><code>package main
+
+import (
+    "fmt"
+    "log"
+    "net/http"
+)
+
+func main() {
+    // 「/ にアクセスが来たらこの関数を実行して」という登録
+    http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+        fmt.Fprintln(w, "Hello from Go server!")
+    })
+
+    log.Println("サーバー起動: http://localhost:8080")
+    // 8080番ポートで待ち受け開始。ここでプログラムは止まり続ける
+    log.Fatal(http.ListenAndServe(":8080", nil))
+}</code></pre>
+<pre><code>go run main.go</code></pre>
+<p>ブラウザで <code>http://localhost:8080</code> を開くか、別のターミナルで以下を実行してください。</p>
+<pre><code>curl http://localhost:8080
+# Hello from Go server!</code></pre>
+<p><strong>おめでとうございます。あなたのMacはいまサーバーです。</strong>第1章の図の「バックエンド」の箱を、いま自分で作りました。停止は <code>Ctrl + C</code> です。</p>
+
+<h3>コードの意味</h3>
+<ul>
+  <li><code>w http.ResponseWriter</code> … <strong>レスポンスの書き込み口</strong>。ここに書いたものがクライアントに返る</li>
+  <li><code>r *http.Request</code> … <strong>リクエストの情報</strong>。メソッド、URL、ヘッダー、ボディが全部入っている</li>
+  <li>この「リクエストを受けてレスポンスを書く関数」を<strong>ハンドラ</strong>と呼びます。バックエンド開発は、ほぼ「ハンドラを書く仕事」です</li>
+</ul>
+
+<h2>2. ルーティング：URLごとに処理を分ける</h2>
+<p>Go 1.22以降の <code>http.ServeMux</code> は「メソッド + パス」でルーティングでき、<code>{id}</code> のようなパスパラメータも取れます。</p>
+<span class="filename">main.go</span>
+<pre><code>package main
+
+import (
+    "fmt"
+    "log"
+    "net/http"
+)
+
+func main() {
+    mux := http.NewServeMux()
+
+    // GET / にだけ反応
+    mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+        fmt.Fprintln(w, "トップページ")
+    })
+
+    mux.HandleFunc("GET /about", func(w http.ResponseWriter, r *http.Request) {
+        fmt.Fprintln(w, "このサーバーについて")
+    })
+
+    // パスパラメータ： /users/42 の「42」を取り出せる
+    mux.HandleFunc("GET /users/{id}", func(w http.ResponseWriter, r *http.Request) {
+        id := r.PathValue("id")
+        fmt.Fprintf(w, "ユーザーID: %s のページ\n", id)
+    })
+
+    log.Println("サーバー起動: http://localhost:8080")
+    log.Fatal(http.ListenAndServe(":8080", mux))
+}</code></pre>
+<pre><code>curl http://localhost:8080/users/42
+# ユーザーID: 42 のページ</code></pre>
+
+<div class="box tip">
+  <span class="box-title">コードを変えたら再起動</span>
+  Goはコンパイル言語なので、コードを変更したら <code>Ctrl+C</code> で止めて <code>go run main.go</code> し直します（Nodeのnodemonに相当する <code>air</code> というツールもありますが、最初は手動でOK）。
+</div>
+
+<h2>3. JSONを返すAPI</h2>
+<p>実際のバックエンドはHTMLではなくJSONを返すことがほとんどです。第3章の構造体とJSONの知識をここで使います。</p>
+<span class="filename">main.go</span>
+<pre><code>package main
+
+import (
+    "encoding/json"
+    "log"
+    "net/http"
+)
+
+type Task struct {
+    ID    int    `json:"id"`
+    Title string `json:"title"`
+    Done  bool   `json:"done"`
+}
+
+// とりあえずメモリ上のデータ（第8章でMySQLに置き換える）
+var tasks = []Task{
+    {ID: 1, Title: "Goの文法を学ぶ", Done: true},
+    {ID: 2, Title: "Webサーバーを作る", Done: false},
+}
+
+func handleGetTasks(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set("Content-Type", "application/json")
+    if err := json.NewEncoder(w).Encode(tasks); err != nil {
+        http.Error(w, "エンコード失敗", http.StatusInternalServerError)
+    }
+}
+
+func main() {
+    mux := http.NewServeMux()
+    mux.HandleFunc("GET /tasks", handleGetTasks)
+
+    log.Println("サーバー起動: http://localhost:8080")
+    log.Fatal(http.ListenAndServe(":8080", mux))
+}</code></pre>
+<pre><code>curl http://localhost:8080/tasks
+# [{"id":1,"title":"Goの文法を学ぶ","done":true},{"id":2,"title":"Webサーバーを作る","done":false}]</code></pre>
+<p>フロントエンドから見れば、これはもう <code>fetch("http://localhost:8080/tasks")</code> で叩ける本物のAPIです。</p>
+
+<h2>4. JSONを受け取るAPI（POST）</h2>
+<p>今度は逆に、クライアントから送られてきたJSONを受け取って保存します。上のコードに追加してください。</p>
+<pre><code>func handleCreateTask(w http.ResponseWriter, r *http.Request) {
+    // リクエストボディのJSONを構造体に変換
+    var t Task
+    if err := json.NewDecoder(r.Body).Decode(&t); err != nil {
+        http.Error(w, "不正なJSONです", http.StatusBadRequest) // 400
+        return
+    }
+
+    // 入力チェック（バリデーション）
+    if t.Title == "" {
+        http.Error(w, "titleは必須です", http.StatusBadRequest)
+        return
+    }
+
+    // IDを採番して保存
+    t.ID = len(tasks) + 1
+    tasks = append(tasks, t)
+
+    // 201 Created と、作成されたタスクを返す
+    w.Header().Set("Content-Type", "application/json")
+    w.WriteHeader(http.StatusCreated)
+    json.NewEncoder(w).Encode(t)
+}
+
+// main() に追加：
+// mux.HandleFunc("POST /tasks", handleCreateTask)</code></pre>
+<p>curlでPOSTしてみます。<code>-X</code> でメソッド、<code>-d</code> でボディを指定します。</p>
+<pre><code>curl -X POST http://localhost:8080/tasks \
+  -H "Content-Type: application/json" \
+  -d '{"title":"MySQLを勉強する"}'
+# {"id":3,"title":"MySQLを勉強する","done":false}
+
+curl http://localhost:8080/tasks   # 3件に増えている！</code></pre>
+
+<div class="box warn">
+  <span class="box-title">このデータはサーバーを再起動すると消える</span>
+  <code>tasks</code> はただの変数（メモリ上のデータ）なので、<code>Ctrl+C</code> して再起動すると2件に戻ります。<strong>これこそがデータベースが必要な理由</strong>です。次章からMySQLを学び、第8章でこのAPIをMySQL保存に書き換えます。
+</div>
+
+<h2>5. ステータスコードを正しく返す</h2>
+<p>ハンドラで意識すべき定番パターンをまとめます。</p>
+<table>
+  <tr><th>状況</th><th>コード</th><th>Goでの書き方</th></tr>
+  <tr><td>取得成功</td><td>200</td><td>何もしなければ200（デフォルト）</td></tr>
+  <tr><td>作成成功</td><td>201</td><td><code>w.WriteHeader(http.StatusCreated)</code></td></tr>
+  <tr><td>入力が不正</td><td>400</td><td><code>http.Error(w, "理由", http.StatusBadRequest)</code></td></tr>
+  <tr><td>存在しない</td><td>404</td><td><code>http.Error(w, "not found", http.StatusNotFound)</code></td></tr>
+  <tr><td>サーバー内部エラー</td><td>500</td><td><code>http.Error(w, "internal error", http.StatusInternalServerError)</code></td></tr>
+</table>
+<div class="box tip">
+  <span class="box-title">500エラーの詳細はクライアントに返さない</span>
+  DBのエラーメッセージ等には内部情報が含まれるため、クライアントには「internal error」程度に留め、詳細は <code>log.Println(err)</code> でサーバーのログに残すのが定石です。
+</div>
+
+<h2>6. ミドルウェアという考え方（予告）</h2>
+<p>「全リクエストに共通する処理」（ログ出力、認証チェック、CORSなど）は、ハンドラを包む関数＝<strong>ミドルウェア</strong>として書きます。第9章で実際にログ用ミドルウェアを作ります。</p>
+<pre><code>// ハンドラを受け取り、前後に処理を足したハンドラを返す
+func logging(next http.Handler) http.Handler {
+    return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        log.Println(r.Method, r.URL.Path) // 前処理：ログ
+        next.ServeHTTP(w, r)              // 本来のハンドラを実行
+    })
+}</code></pre>
+
+<h2>7. 演習</h2>
+<ol>
+  <li><code>GET /tasks/{id}</code> を実装する。該当IDがなければ404を返す（ヒント：<code>strconv.Atoi(r.PathValue("id"))</code> で文字列→数値変換）</li>
+  <li><code>DELETE /tasks/{id}</code> を実装する（ヒント：スライスから除くには新しいスライスに詰め直すのが簡単）</li>
+  <li>ブラウザの開発者ツールのコンソールから <code>fetch("http://localhost:8080/tasks").then(r =&gt; r.json()).then(console.log)</code> を実行してみる。エラーが出たら「CORS」について調べてみる（フロント連携で必ず出会う壁です）</li>
+</ol>
+
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>

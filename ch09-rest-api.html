@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第9章 REST APIを作る（総合演習） | Go バックエンド入門</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">CHAPTER 09</span>
+<h1>REST APIを作る（総合演習）</h1>
+<p class="lead">これまでの全知識を組み合わせて、MySQLと連携する本格的なタスク管理APIを作ります。この章のコードが完成形＝あなたの最初のバックエンドアプリです。</p>
+
+<div class="box goal">
+  <span class="box-title">作るもの：Task API</span>
+  <table>
+    <tr><th>メソッド＆パス</th><th>機能</th><th>成功時</th></tr>
+    <tr><td><code>GET /tasks</code></td><td>タスク一覧</td><td>200 + JSON配列</td></tr>
+    <tr><td><code>GET /tasks/{id}</code></td><td>タスク1件取得</td><td>200 + JSON</td></tr>
+    <tr><td><code>POST /tasks</code></td><td>タスク作成</td><td>201 + 作成されたJSON</td></tr>
+    <tr><td><code>PATCH /tasks/{id}</code></td><td>完了状態の更新</td><td>200 + 更新後のJSON</td></tr>
+    <tr><td><code>DELETE /tasks/{id}</code></td><td>タスク削除</td><td>204（ボディなし）</td></tr>
+  </table>
+</div>
+
+<h2>1. プロジェクト構成</h2>
+<p>第8章の <code>taskapp</code> データベースをそのまま使います。今回はファイルを役割ごとに分割します。小さくても「層」を意識するとコードが読みやすくなります。</p>
+<pre><code>taskapi/
+├── go.mod
+├── main.go        # 起動・ルーティング（入口）
+├── store.go       # DBアクセス（SQLはここに集約）
+└── handlers.go    # HTTPハンドラ（リクエスト解釈とレスポンス作成）</code></pre>
+<pre><code>mkdir taskapi && cd taskapi
+go mod init taskapi
+go get github.com/go-sql-driver/mysql</code></pre>
+
+<div class="diagram">HTTPリクエスト ─▶ handlers.go ─▶ store.go ─▶ MySQL
+                （JSONの入出力）  （SQLの実行）
+                     │
+JSONレスポンス ◀────┘
+※ この分け方は .NET でも Rails でも同じ考え方（Controller / Repository）</div>
+
+<h2>2. store.go：DBアクセス層</h2>
+<span class="filename">store.go</span>
+<pre><code>package main
+
+import (
+    "database/sql"
+    "time"
+)
+
+type Task struct {
+    ID        int       `json:"id"`
+    Title     string    `json:"title"`
+    Done      bool      `json:"done"`
+    CreatedAt time.Time `json:"created_at"`
+}
+
+// Store はDB操作をまとめた型。ハンドラからはこのメソッドだけを使う
+type Store struct {
+    db *sql.DB
+}
+
+func (s *Store) ListTasks() ([]Task, error) {
+    rows, err := s.db.Query("SELECT id, title, done, created_at FROM tasks ORDER BY id")
+    if err != nil {
+        return nil, err
+    }
+    defer rows.Close()
+
+    tasks := []Task{} // nilではなく空スライスで初期化 → JSONが null でなく [] になる
+    for rows.Next() {
+        var t Task
+        if err := rows.Scan(&t.ID, &t.Title, &t.Done, &t.CreatedAt); err != nil {
+            return nil, err
+        }
+        tasks = append(tasks, t)
+    }
+    return tasks, rows.Err()
+}
+
+func (s *Store) GetTask(id int) (Task, error) {
+    var t Task
+    err := s.db.QueryRow(
+        "SELECT id, title, done, created_at FROM tasks WHERE id = ?", id,
+    ).Scan(&t.ID, &t.Title, &t.Done, &t.CreatedAt)
+    return t, err // 0件なら sql.ErrNoRows がそのまま返る
+}
+
+func (s *Store) CreateTask(title string) (Task, error) {
+    result, err := s.db.Exec("INSERT INTO tasks (title) VALUES (?)", title)
+    if err != nil {
+        return Task{}, err
+    }
+    id, err := result.LastInsertId()
+    if err != nil {
+        return Task{}, err
+    }
+    return s.GetTask(int(id)) // 作成した行を取り直して返す
+}
+
+func (s *Store) UpdateTaskDone(id int, done bool) (Task, error) {
+    _, err := s.db.Exec("UPDATE tasks SET done = ? WHERE id = ?", done, id)
+    if err != nil {
+        return Task{}, err
+    }
+    return s.GetTask(id)
+}
+
+func (s *Store) DeleteTask(id int) (bool, error) {
+    result, err := s.db.Exec("DELETE FROM tasks WHERE id = ?", id)
+    if err != nil {
+        return false, err
+    }
+    n, err := result.RowsAffected()
+    return n > 0, err // 消せたかどうか（false なら元々存在しない）
+}</code></pre>
+
+<h2>3. handlers.go：HTTPハンドラ層</h2>
+<span class="filename">handlers.go</span>
+<pre><code>package main
+
+import (
+    "database/sql"
+    "encoding/json"
+    "errors"
+    "log"
+    "net/http"
+    "strconv"
+)
+
+type Handlers struct {
+    store *Store
+}
+
+// JSONレスポンスを書く共通処理
+func writeJSON(w http.ResponseWriter, status int, v any) {
+    w.Header().Set("Content-Type", "application/json")
+    w.WriteHeader(status)
+    json.NewEncoder(w).Encode(v)
+}
+
+// エラーレスポンスも {"error": "..."} のJSONで統一
+func writeError(w http.ResponseWriter, status int, msg string) {
+    writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// パスパラメータ {id} を数値に変換する共通処理
+func parseID(r *http.Request) (int, error) {
+    return strconv.Atoi(r.PathValue("id"))
+}
+
+// GET /tasks
+func (h *Handlers) ListTasks(w http.ResponseWriter, r *http.Request) {
+    tasks, err := h.store.ListTasks()
+    if err != nil {
+        log.Println("ListTasks:", err)
+        writeError(w, http.StatusInternalServerError, "internal error")
+        return
+    }
+    writeJSON(w, http.StatusOK, tasks)
+}
+
+// GET /tasks/{id}
+func (h *Handlers) GetTask(w http.ResponseWriter, r *http.Request) {
+    id, err := parseID(r)
+    if err != nil {
+        writeError(w, http.StatusBadRequest, "idは数値で指定してください")
+        return
+    }
+    task, err := h.store.GetTask(id)
+    if errors.Is(err, sql.ErrNoRows) {
+        writeError(w, http.StatusNotFound, "タスクが見つかりません")
+        return
+    }
+    if err != nil {
+        log.Println("GetTask:", err)
+        writeError(w, http.StatusInternalServerError, "internal error")
+        return
+    }
+    writeJSON(w, http.StatusOK, task)
+}
+
+// POST /tasks
+func (h *Handlers) CreateTask(w http.ResponseWriter, r *http.Request) {
+    var input struct {
+        Title string `json:"title"`
+    }
+    if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+        writeError(w, http.StatusBadRequest, "不正なJSONです")
+        return
+    }
+    if input.Title == "" {
+        writeError(w, http.StatusBadRequest, "titleは必須です")
+        return
+    }
+    task, err := h.store.CreateTask(input.Title)
+    if err != nil {
+        log.Println("CreateTask:", err)
+        writeError(w, http.StatusInternalServerError, "internal error")
+        return
+    }
+    writeJSON(w, http.StatusCreated, task)
+}
+
+// PATCH /tasks/{id}
+func (h *Handlers) UpdateTask(w http.ResponseWriter, r *http.Request) {
+    id, err := parseID(r)
+    if err != nil {
+        writeError(w, http.StatusBadRequest, "idは数値で指定してください")
+        return
+    }
+    var input struct {
+        Done bool `json:"done"`
+    }
+    if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+        writeError(w, http.StatusBadRequest, "不正なJSONです")
+        return
+    }
+    task, err := h.store.UpdateTaskDone(id, input.Done)
+    if errors.Is(err, sql.ErrNoRows) {
+        writeError(w, http.StatusNotFound, "タスクが見つかりません")
+        return
+    }
+    if err != nil {
+        log.Println("UpdateTask:", err)
+        writeError(w, http.StatusInternalServerError, "internal error")
+        return
+    }
+    writeJSON(w, http.StatusOK, task)
+}
+
+// DELETE /tasks/{id}
+func (h *Handlers) DeleteTask(w http.ResponseWriter, r *http.Request) {
+    id, err := parseID(r)
+    if err != nil {
+        writeError(w, http.StatusBadRequest, "idは数値で指定してください")
+        return
+    }
+    deleted, err := h.store.DeleteTask(id)
+    if err != nil {
+        log.Println("DeleteTask:", err)
+        writeError(w, http.StatusInternalServerError, "internal error")
+        return
+    }
+    if !deleted {
+        writeError(w, http.StatusNotFound, "タスクが見つかりません")
+        return
+    }
+    w.WriteHeader(http.StatusNoContent) // 204: 成功・ボディなし
+}</code></pre>
+
+<h2>4. main.go：起動とルーティング</h2>
+<span class="filename">main.go</span>
+<pre><code>package main
+
+import (
+    "database/sql"
+    "log"
+    "net/http"
+
+    _ "github.com/go-sql-driver/mysql"
+)
+
+// 全リクエストをログに出すミドルウェア（第4章の予告の回収）
+func logging(next http.Handler) http.Handler {
+    return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        log.Println(r.Method, r.URL.Path)
+        next.ServeHTTP(w, r)
+    })
+}
+
+func main() {
+    dsn := "root:@tcp(127.0.0.1:3306)/taskapp?parseTime=true"
+    db, err := sql.Open("mysql", dsn)
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer db.Close()
+    if err := db.Ping(); err != nil {
+        log.Fatal("MySQLに接続できません:", err)
+    }
+
+    h := &Handlers{store: &Store{db: db}}
+
+    mux := http.NewServeMux()
+    mux.HandleFunc("GET /tasks", h.ListTasks)
+    mux.HandleFunc("GET /tasks/{id}", h.GetTask)
+    mux.HandleFunc("POST /tasks", h.CreateTask)
+    mux.HandleFunc("PATCH /tasks/{id}", h.UpdateTask)
+    mux.HandleFunc("DELETE /tasks/{id}", h.DeleteTask)
+
+    log.Println("Task API 起動: http://localhost:8080")
+    log.Fatal(http.ListenAndServe(":8080", logging(mux)))
+}</code></pre>
+
+<h2>5. 動作確認</h2>
+<pre><code>go run .   # ファイルが複数あるので main.go でなく . を指定</code></pre>
+<p>別ターミナルで全エンドポイントを叩いてみます。</p>
+<pre><code># 一覧
+curl http://localhost:8080/tasks
+
+# 作成（201が返る）
+curl -i -X POST http://localhost:8080/tasks \
+  -H "Content-Type: application/json" \
+  -d '{"title":"REST APIを完成させる"}'
+
+# 1件取得
+curl http://localhost:8080/tasks/4
+
+# 完了に更新
+curl -X PATCH http://localhost:8080/tasks/4 \
+  -H "Content-Type: application/json" \
+  -d '{"done":true}'
+
+# 削除（204が返る）
+curl -i -X DELETE http://localhost:8080/tasks/4
+
+# エラー系も確認
+curl -i http://localhost:8080/tasks/9999   # 404
+curl -i -X POST http://localhost:8080/tasks -d '{}'  # 400</code></pre>
+
+<div class="box tip">
+  <span class="box-title">ここで一度立ち止まって</span>
+  <strong>サーバーを再起動してもデータが消えない</strong>ことを確認してください（Ctrl+C → <code>go run .</code> → <code>curl /tasks</code>）。第4章のメモリ版との一番の違いです。また、MySQL側で <code>SELECT * FROM tasks;</code> を実行すると、APIで作ったデータがちゃんと入っているのが見えます。
+</div>
+
+<h2>6. 全体の流れを言葉にすると</h2>
+<ol>
+  <li>クライアントが <code>POST /tasks</code> にJSONを送る</li>
+  <li>ルーター（mux）がパスとメソッドを見て <code>CreateTask</code> ハンドラに振り分ける</li>
+  <li>ハンドラがJSONを構造体に変換し、バリデーションする（不正なら400）</li>
+  <li>Store経由で <code>INSERT INTO tasks ...</code> が実行される（値はプレースホルダで安全に）</li>
+  <li>採番されたIDでSELECTし直し、結果の構造体をJSONにして201で返す</li>
+</ol>
+<p>この流れが自分の言葉で説明できれば、<strong>言語やフレームワークが変わっても通用するバックエンドの基礎</strong>が身についています。</p>
+
+<h2>7. 発展課題</h2>
+<ol>
+  <li><code>GET /tasks?done=true</code> のようにクエリパラメータで絞り込めるようにする（ヒント：<code>r.URL.Query().Get("done")</code>）</li>
+  <li>第6章・第7章の知識で <code>users</code> テーブルを追加し、タスクに <code>user_id</code> を持たせて「ユーザーごとのタスク一覧」<code>GET /users/{id}/tasks</code> を作る（1対多のリレーション実践）</li>
+  <li>簡単なHTMLとfetch()でこのAPIを叩くフロントエンドを作ってみる（あなたの得意分野との接続！CORSエラーが出たら <code>w.Header().Set("Access-Control-Allow-Origin", "*")</code> を調べる）</li>
+</ol>
+
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>

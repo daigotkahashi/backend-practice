@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Go バックエンド入門 | ホーム</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<div class="hero">
+  <h1>Go &amp; MySQL バックエンド入門</h1>
+  <p>フロントエンドしか知らない人のための、ゼロから始めるバックエンド開発チュートリアル。<br>
+  「サーバーって何？」から始めて、GoでAPIを作り、MySQLでデータを管理し、デプロイするところまで一気に学びます。</p>
+</div>
+
+<h2>このチュートリアルのゴール</h2>
+<div class="box goal">
+  <span class="box-title">最終的にできるようになること</span>
+  <ul>
+    <li>バックエンド（サーバー・HTTP・API）の仕組みを説明できる</li>
+    <li>Go言語で REST API サーバーを書ける</li>
+    <li>MySQL で SQL（SELECT / INSERT / UPDATE / DELETE / JOIN）を書ける</li>
+    <li>正規化を理解して、リレーションのあるデータベースを設計できる</li>
+    <li>作ったアプリをビルドしてサーバーにデプロイし、外部からアクセスできる</li>
+  </ul>
+</div>
+
+<p>チームのエンジニアに言われた「これができれば及第点」＝<strong>サーバーアプリを作って、ビルド・デプロイして、外からアクセスして表示できる</strong>状態を、.NET の代わりに Go で目指します（考え方は言語が変わっても同じです）。</p>
+
+<h2>学習の進め方</h2>
+<p>各章は前の章の知識を前提にしているので、<strong>上から順番に</strong>進めてください。すべてのコードは実際に手元で動かせるようになっています。読むだけでなく、必ず自分のターミナルで実行してみてください。</p>
+
+<div class="card-grid">
+  <a class="card" href="ch01-backend.html">
+    <span class="ch-num">CHAPTER 01</span>
+    <h3>バックエンドとは何か</h3>
+    <p>サーバー・HTTP・API・データベースの関係を、フロントエンドの知識を土台に理解する</p>
+  </a>
+  <a class="card" href="ch02-go-setup.html">
+    <span class="ch-num">CHAPTER 02</span>
+    <h3>Goの環境構築</h3>
+    <p>Goのインストールから「Hello, World」まで。goコマンドとモジュールの基本</p>
+  </a>
+  <a class="card" href="ch03-go-basics.html">
+    <span class="ch-num">CHAPTER 03</span>
+    <h3>Goの文法基礎</h3>
+    <p>変数・関数・構造体・スライス・マップ・エラー処理。JavaScriptと比較しながら学ぶ</p>
+  </a>
+  <a class="card" href="ch04-http.html">
+    <span class="ch-num">CHAPTER 04</span>
+    <h3>GoでWebサーバーを作る</h3>
+    <p>標準ライブラリだけでHTTPサーバーを立てて、JSONを返すAPIを作る</p>
+  </a>
+  <a class="card" href="ch05-mysql.html">
+    <span class="ch-num">CHAPTER 05</span>
+    <h3>MySQL入門とCRUD</h3>
+    <p>MySQLのインストール、テーブル作成、SELECT / INSERT / UPDATE / DELETE</p>
+  </a>
+  <a class="card" href="ch06-sql2.html">
+    <span class="ch-num">CHAPTER 06</span>
+    <h3>SQL応用（JOIN・集計）</h3>
+    <p>複数テーブルをつなぐJOIN、GROUP BYでの集計、インデックスの基本</p>
+  </a>
+  <a class="card" href="ch07-design.html">
+    <span class="ch-num">CHAPTER 07</span>
+    <h3>DB設計と正規化</h3>
+    <p>「リレーションの貼り方」を理解する。正規化すべきデータのパターン例を多数掲載</p>
+  </a>
+  <a class="card" href="ch08-go-mysql.html">
+    <span class="ch-num">CHAPTER 08</span>
+    <h3>GoからMySQLに接続する</h3>
+    <p>database/sql パッケージでGoとMySQLをつなぎ、プログラムからデータを読み書きする</p>
+  </a>
+  <a class="card" href="ch09-rest-api.html">
+    <span class="ch-num">CHAPTER 09</span>
+    <h3>REST APIを作る（総合演習）</h3>
+    <p>これまでの知識を総動員して、MySQLと連携するタスク管理APIをゼロから作る</p>
+  </a>
+  <a class="card" href="ch10-deploy.html">
+    <span class="ch-num">CHAPTER 10</span>
+    <h3>ビルドとデプロイ</h3>
+    <p>go build でバイナリを作り、サーバーに配置して外部からアクセスできるようにする</p>
+  </a>
+</div>
+
+<h2>前提となる環境</h2>
+<table>
+  <tr><th>項目</th><th>内容</th></tr>
+  <tr><td>OS</td><td>macOS（コマンドはmacOS向け。Windows/Linuxでも考え方は同じ）</td></tr>
+  <tr><td>必要な知識</td><td>HTML/CSS/JavaScriptの基礎（フロントエンドの経験があればOK）</td></tr>
+  <tr><td>使うツール</td><td>ターミナル、エディタ（Cursor / VS Code）、Homebrew</td></tr>
+</table>
+
+<div class="box tip">
+  <span class="box-title">なぜ Go なのか</span>
+  Goは文法がシンプルで「書き方が人によってバラバラになりにくい」言語です。標準ライブラリだけでWebサーバーが書けるため、フレームワークの「独自のお作法」を覚える前に、HTTPやデータベースといった<strong>バックエンドの本質</strong>を学ぶのに向いています。ここで学んだ概念は .NET (C#) や Ruby on Rails など他の環境にもそのまま持っていけます。
+</div>
+
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>

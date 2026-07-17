@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第8章 GoからMySQLに接続する | Go バックエンド入門</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">CHAPTER 08</span>
+<h1>GoからMySQLに接続する</h1>
+<p class="lead">GoとMySQL、2つの世界をつなぎます。標準ライブラリの <code>database/sql</code> とMySQLドライバを使って、プログラムからSQLを実行します。</p>
+
+<div class="box goal">
+  <span class="box-title">この章のゴール</span>
+  <ul>
+    <li>GoからMySQLに接続できる</li>
+    <li>SELECTの結果を構造体に詰められる</li>
+    <li>INSERT / UPDATE / DELETE を実行できる</li>
+    <li>プレースホルダでSQLインジェクションを防げる</li>
+  </ul>
+</div>
+
+<h2>1. 準備：DBとプロジェクト</h2>
+<p>まずMySQL側にこの章で使うテーブルを用意します。<code>mysql -u root</code> で入って実行してください。</p>
+<pre><code>CREATE DATABASE IF NOT EXISTS taskapp;
+USE taskapp;
+
+CREATE TABLE tasks (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    done BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO tasks (title, done) VALUES
+    ('Goの文法を学ぶ', TRUE),
+    ('MySQLを学ぶ', TRUE),
+    ('GoとMySQLをつなぐ', FALSE);</code></pre>
+<p>次にGoのプロジェクトを作り、MySQLドライバを追加します。<strong>初めての外部パッケージ追加</strong>です。</p>
+<pre><code>mkdir dbapp && cd dbapp
+go mod init dbapp
+go get github.com/go-sql-driver/mysql</code></pre>
+<div class="box tip">
+  <span class="box-title">database/sql とドライバの関係</span>
+  <code>database/sql</code> は「DB操作の共通インターフェース」を提供する標準ライブラリで、MySQL・PostgreSQLなどDBごとの差分は「ドライバ」パッケージが吸収します。コードの書き方はどのDBでもほぼ同じになる、という設計です。
+</div>
+
+<h2>2. 接続してみる</h2>
+<span class="filename">main.go</span>
+<pre><code>package main
+
+import (
+    "database/sql"
+    "fmt"
+    "log"
+
+    _ "github.com/go-sql-driver/mysql" // ★ ドライバの登録だけが目的の特殊なimport
+)
+
+func main() {
+    // 接続文字列（DSN）: ユーザー:パスワード@tcp(ホスト:ポート)/DB名
+    dsn := "root:@tcp(127.0.0.1:3306)/taskapp?parseTime=true"
+
+    db, err := sql.Open("mysql", dsn)
+    if err != nil {
+        log.Fatal("設定が不正:", err)
+    }
+    defer db.Close() // main終了時に接続を閉じる
+
+    // Openは実際には接続しない。Pingで疎通確認する
+    if err := db.Ping(); err != nil {
+        log.Fatal("接続失敗:", err)
+    }
+    fmt.Println("MySQLに接続できました！")
+}</code></pre>
+<pre><code>go run main.go
+# MySQLに接続できました！</code></pre>
+<ul>
+  <li><code>_ "github.com/..."</code> … アンダースコア付きimportは「パッケージの初期化処理（ドライバ登録）だけ実行する」という意味。Goの珍しいイディオムです</li>
+  <li><code>defer</code> … 「この関数を抜けるときに実行して」という予約。closeの書き忘れを防ぐ定番</li>
+  <li><code>parseTime=true</code> … DATETIMEをGoの <code>time.Time</code> 型として受け取るためのオプション。付け忘れると日時の読み取りでエラーになる頻出ハマりポイント</li>
+</ul>
+
+<h2>3. SELECT：複数行を構造体に詰める</h2>
+<p>バックエンドの最頻出パターンです。<code>Query</code> → <code>rows.Next()</code> でループ → <code>rows.Scan</code> で構造体へ、という流れを体に叩き込んでください。</p>
+<pre><code>type Task struct {
+    ID        int       `json:"id"`
+    Title     string    `json:"title"`
+    Done      bool      `json:"done"`
+    CreatedAt time.Time `json:"created_at"`
+}
+
+func getTasks(db *sql.DB) ([]Task, error) {
+    rows, err := db.Query("SELECT id, title, done, created_at FROM tasks ORDER BY id")
+    if err != nil {
+        return nil, err
+    }
+    defer rows.Close()
+
+    var tasks []Task
+    for rows.Next() { // 1行ずつ進む
+        var t Task
+        // SELECTのカラム順と同じ順で、書き込み先のポインタを渡す
+        if err := rows.Scan(&t.ID, &t.Title, &t.Done, &t.CreatedAt); err != nil {
+            return nil, err
+        }
+        tasks = append(tasks, t)
+    }
+    return tasks, rows.Err() // ループが正常に終わったかの最終チェック
+}</code></pre>
+<p>mainから呼んで確認します（importに <code>"time"</code> を追加）。</p>
+<pre><code>tasks, err := getTasks(db)
+if err != nil {
+    log.Fatal(err)
+}
+for _, t := range tasks {
+    fmt.Printf("%d: %s (done=%v)\n", t.ID, t.Title, t.Done)
+}</code></pre>
+
+<h2>4. 1行だけ取る：QueryRow</h2>
+<pre><code>func getTask(db *sql.DB, id int) (Task, error) {
+    var t Task
+    err := db.QueryRow(
+        "SELECT id, title, done, created_at FROM tasks WHERE id = ?", // ← ? に注目
+        id,
+    ).Scan(&t.ID, &t.Title, &t.Done, &t.CreatedAt)
+
+    if err == sql.ErrNoRows {
+        return t, fmt.Errorf("id=%d のタスクは存在しません", id)
+    }
+    return t, err
+}</code></pre>
+<p><code>sql.ErrNoRows</code> は「該当行が0件」を表す特別なエラーです。APIでは404を返す判断材料になります（次章で使います）。</p>
+
+<h2>5. 超重要：プレースホルダとSQLインジェクション</h2>
+<p>上のコードの <code>?</code> は<strong>プレースホルダ</strong>といい、値を安全にSQLへ渡す仕組みです。絶対に文字列連結でSQLを組み立ててはいけません。</p>
+<pre><code>// ❌ 絶対ダメ：ユーザー入力を直接連結
+query := "SELECT * FROM users WHERE name = '" + userInput + "'"
+// userInput が「' OR '1'='1」だったら？
+// → SELECT * FROM users WHERE name = '' OR '1'='1'
+// → 全ユーザーの情報が漏洩！（SQLインジェクション攻撃）
+
+// ✅ 正しい：プレースホルダを使う
+rows, err := db.Query("SELECT * FROM users WHERE name = ?", userInput)
+// 入力は「ただの値」として扱われ、SQLとして解釈されない</code></pre>
+<div class="box warn">
+  <span class="box-title">セキュリティの最重要ルール</span>
+  SQLインジェクションは今でも実際の被害が出続けている代表的な攻撃です。<strong>「外部から来た値は必ず ? で渡す」</strong>。例外はありません。
+</div>
+
+<h2>6. INSERT / UPDATE / DELETE：Exec</h2>
+<p>結果の行を受け取らないSQLは <code>Exec</code> を使います。</p>
+<pre><code>// INSERT：採番されたIDを受け取る
+func createTask(db *sql.DB, title string) (int64, error) {
+    result, err := db.Exec("INSERT INTO tasks (title) VALUES (?)", title)
+    if err != nil {
+        return 0, err
+    }
+    return result.LastInsertId() // AUTO_INCREMENTで振られたid
+}
+
+// UPDATE：影響行数を確認して「存在しないID」を検出
+func updateTaskDone(db *sql.DB, id int, done bool) error {
+    result, err := db.Exec("UPDATE tasks SET done = ? WHERE id = ?", done, id)
+    if err != nil {
+        return err
+    }
+    n, err := result.RowsAffected()
+    if err != nil {
+        return err
+    }
+    if n == 0 {
+        return fmt.Errorf("id=%d のタスクは存在しません", id)
+    }
+    return nil
+}
+
+// DELETE
+func deleteTask(db *sql.DB, id int) error {
+    _, err := db.Exec("DELETE FROM tasks WHERE id = ?", id)
+    return err
+}</code></pre>
+
+<h2>7. トランザクションをGoから使う</h2>
+<p>第6章で学んだトランザクションはGoからはこう書きます。</p>
+<pre><code>func transfer(db *sql.DB, fromID, toID, amount int) error {
+    tx, err := db.Begin()
+    if err != nil {
+        return err
+    }
+    // 途中でreturnしてもロールバックされるように予約（Commit済みなら何もしない）
+    defer tx.Rollback()
+
+    if _, err := tx.Exec("UPDATE accounts SET balance = balance - ? WHERE id = ?", amount, fromID); err != nil {
+        return err
+    }
+    if _, err := tx.Exec("UPDATE accounts SET balance = balance + ? WHERE id = ?", amount, toID); err != nil {
+        return err
+    }
+    return tx.Commit() // ここで確定
+}</code></pre>
+
+<h2>8. まとめ：使い分け早見表</h2>
+<table>
+  <tr><th>やりたいこと</th><th>メソッド</th><th>結果</th></tr>
+  <tr><td>複数行のSELECT</td><td><code>db.Query</code></td><td><code>rows.Next()</code>でループして<code>Scan</code></td></tr>
+  <tr><td>1行だけのSELECT</td><td><code>db.QueryRow</code></td><td>直接<code>Scan</code>。0件なら<code>sql.ErrNoRows</code></td></tr>
+  <tr><td>INSERT/UPDATE/DELETE</td><td><code>db.Exec</code></td><td><code>LastInsertId()</code> / <code>RowsAffected()</code></td></tr>
+  <tr><td>複数SQLをまとめて</td><td><code>db.Begin</code> → <code>tx.Commit</code></td><td>途中失敗なら<code>Rollback</code></td></tr>
+</table>
+
+<h2>9. 演習</h2>
+<ol>
+  <li>この章の関数をすべて1つの <code>main.go</code> にまとめ、「一覧表示 → 追加 → 完了に更新 → 一覧表示」を順に実行するプログラムを書く</li>
+  <li><code>getTasksByDone(db *sql.DB, done bool)</code>（完了/未完了で絞り込む関数）を追加する</li>
+  <li>わざとDSNのパスワードを間違えて、どんなエラーが出るか観察する（エラーメッセージを読む練習）</li>
+</ol>
+
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>

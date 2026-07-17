@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第10章 ビルドとデプロイ | Go バックエンド入門</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">CHAPTER 10</span>
+<h1>ビルドとデプロイ</h1>
+<p class="lead">最終章です。「サーバーアプリを作ってビルド・デプロイし、外部からアクセスして表示できる」——チームのエンジニアが言う「及第点」ラインを越えます。</p>
+
+<div class="box goal">
+  <span class="box-title">この章のゴール</span>
+  <ul>
+    <li>デプロイとは何か、全体の流れを説明できる</li>
+    <li>本番用の設定（環境変数）の扱い方を知る</li>
+    <li>クロスコンパイルでLinux用バイナリを作れる</li>
+    <li>実際にクラウドへデプロイして、URLでアクセスできる</li>
+  </ul>
+</div>
+
+<h2>1. デプロイとは</h2>
+<p><strong>デプロイ（deploy）＝自分のプログラムを、インターネットから常時アクセスできるコンピュータ（サーバー）に配置して動かすこと</strong>です。localhost:8080 は自分のMacの中だけの世界でしたが、デプロイすると世界中から <code>https://your-app.example.com/tasks</code> のようなURLで叩けるようになります。</p>
+<div class="diagram">【開発】                          【本番】
+あなたのMac                        クラウド上のサーバー（Linux）
+  go run .                          ./taskapi （ビルド済みバイナリ）
+  localhost:8080                     https://your-app.example.com
+  MySQL (brew)                       マネージドMySQL（クラウドのDBサービス）</div>
+<p>デプロイの方法は大きく3系統あります。</p>
+<table>
+  <tr><th>方法</th><th>概要</th><th>向いている人</th></tr>
+  <tr><td>VPS / 仮想マシン</td><td>Linuxサーバーを借りて自分で全部設定（EC2, さくらVPS等）</td><td>仕組みを深く学びたい人</td></tr>
+  <tr><td>PaaS</td><td>gitでpushするだけで動く（Render, Railway, Fly.io等）</td><td><strong>初回のデプロイ体験に最適 ← 今回はこれ</strong></td></tr>
+  <tr><td>コンテナ</td><td>Dockerイメージにして動かす（Cloud Run, ECS等）</td><td>実務の主流。次のステップで</td></tr>
+</table>
+
+<h2>2. 本番用の準備①：設定を環境変数に逃がす</h2>
+<p>第9章のコードにはDSN（DB接続情報）がハードコードされていました。本番のDBは接続先もパスワードも違いますし、<strong>パスワードをコードに書いてgitに上げるのは重大事故</strong>です。「環境によって変わる値は環境変数から読む」がバックエンドの鉄則です。</p>
+<span class="filename">main.go（修正）</span>
+<pre><code>import "os"
+
+// 環境変数を読む。なければデフォルト値（ローカル開発用）を使う
+func getenv(key, fallback string) string {
+    if v := os.Getenv(key); v != "" {
+        return v
+    }
+    return fallback
+}
+
+func main() {
+    dsn := getenv("DB_DSN", "root:@tcp(127.0.0.1:3306)/taskapp?parseTime=true")
+    port := getenv("PORT", "8080")
+    // ...
+    log.Fatal(http.ListenAndServe(":"+port, logging(mux)))
+}</code></pre>
+<p>ローカルでは今まで通り動き、本番ではデプロイ先の管理画面で <code>DB_DSN</code> と <code>PORT</code> を設定すれば切り替わります。</p>
+
+<h2>3. 本番用の準備②：クロスコンパイル</h2>
+<p>あなたのMacはmacOS（arm64）ですが、サーバーはほぼ確実にLinux（amd64）です。Goは環境変数2つで<strong>別OS用のバイナリを作れます</strong>（クロスコンパイル）。これがGoがデプロイに強いと言われる理由です。</p>
+<pre><code># Linux (amd64) 用のバイナリを作る
+GOOS=linux GOARCH=amd64 go build -o taskapi-linux .
+
+file taskapi-linux
+# taskapi-linux: ELF 64-bit LSB executable, x86-64 ... ← Linux用になっている</code></pre>
+<p>原始的なデプロイは、実はこれだけです：<strong>このファイルをLinuxサーバーに <code>scp</code> でコピーして実行する</strong>。ランタイムのインストールも依存パッケージの解決も不要。1ファイルで完結します。</p>
+<pre><code># VPSを借りた場合のイメージ（今回は実行しなくてOK）
+scp taskapi-linux user@サーバーIP:/home/user/
+ssh user@サーバーIP
+./taskapi-linux</code></pre>
+
+<h2>4. 実践：Renderへデプロイする</h2>
+<p>無料枠があり手順が簡単な <a href="https://render.com">Render</a> を使います。流れは他のPaaSでもほぼ同じです。</p>
+<h3>手順</h3>
+<ol>
+  <li><strong>コードをGitHubに上げる</strong>
+<pre><code>cd taskapi
+git init
+git add .
+git commit -m "Task API"
+# GitHubでリポジトリを作って
+git remote add origin https://github.com/あなたの名前/taskapi.git
+git push -u origin main</code></pre>
+  </li>
+  <li><strong>データベースを用意する</strong> … 本番用MySQLはRender外のサービスが必要です（<a href="https://planetscale.com">PlanetScale</a>や<a href="https://aiven.io">Aiven</a>の無料枠など）。作成すると接続情報（ホスト名・ユーザー・パスワード）がもらえるので、<code>taskapp</code> データベースと <code>tasks</code> テーブルを作っておきます。
+  <div class="box tip"><span class="box-title">最初はDBなし版でもOK</span>いきなり両方は大変なので、まず第4章のメモリ版APIをデプロイして「外部からアクセスできた！」を体験し、その後DB接続に挑戦する二段構えがおすすめです。</div>
+  </li>
+  <li><strong>RenderでWeb Serviceを作成</strong> … ダッシュボードで「New → Web Service」→ GitHubリポジトリを選択。言語に Go を選ぶと、ビルドコマンド <code>go build -o app .</code> と起動コマンド <code>./app</code> が自動設定されます。</li>
+  <li><strong>環境変数を設定</strong> … Environmentタブで <code>DB_DSN</code> に本番DBの接続文字列を入れる（例：<code>ユーザー:パスワード@tcp(ホスト:3306)/taskapp?parseTime=true&amp;tls=true</code>）。<code>PORT</code> はRenderが自動で入れてくれます。</li>
+  <li><strong>デプロイ実行</strong> … 「Create Web Service」を押すと、Renderがgit clone → go build → 起動まで自動でやってくれます。ログが流れるので眺めましょう（これが「ビルド＆デプロイ」の実況です）。</li>
+</ol>
+<h3>確認</h3>
+<pre><code>curl https://あなたのアプリ名.onrender.com/tasks</code></pre>
+<p>JSONが返ってきたら——<strong>完了です。あなたはバックエンドアプリを作り、ビルドし、デプロイし、外部からアクセスできる状態にしました。「及第点」達成です。</strong>スマホの4G回線（Wi-Fiを切って）からアクセスすると「本当に世界に公開された」ことを実感できます。</p>
+
+<h2>5. デプロイ後に知っておくべきこと</h2>
+<ul>
+  <li><strong>ログ</strong> … 本番で問題が起きたとき、頼れるのはログだけです。第9章で <code>log.Println</code> を仕込んだのはこのため。Renderのダッシュボードでリアルタイムに見られます</li>
+  <li><strong>HTTPS</strong> … PaaSは自動でHTTPS（暗号化）にしてくれています。自前サーバーの場合は自分で証明書設定が必要（Let's Encrypt等）</li>
+  <li><strong>再デプロイ</strong> … コードを直して <code>git push</code> すると自動で再ビルド・再デプロイされます（これがCI/CDの入り口）</li>
+  <li><strong>無料枠の挙動</strong> … Render無料枠はアクセスがないとスリープし、次のアクセスが遅くなります。壊れたわけではありません</li>
+</ul>
+
+<h2>6. 修了：ここまでで身についたこと</h2>
+<table>
+  <tr><th>メモにあった項目</th><th>対応する章</th></tr>
+  <tr><td>MySQLの理解</td><td>第5・6章</td></tr>
+  <tr><td>リレーションの貼り方（正規化）</td><td>第6・7章</td></tr>
+  <tr><td>データベース設計</td><td>第7章</td></tr>
+  <tr><td>言語（Go）でのサーバー開発</td><td>第2〜4・8・9章</td></tr>
+  <tr><td>サーバーアプリを作ってビルド・デプロイ、外部からアクセス</td><td>第9・10章 ✅ 及第点！</td></tr>
+</table>
+
+<h2>7. 次のステップ</h2>
+<ol>
+  <li><strong>認証</strong> … ログイン機能（パスワードのハッシュ化、セッション、JWT）。実務でほぼ必須</li>
+  <li><strong>Docker</strong> … 「自分のMacと同じ環境」を箱詰めして運ぶ技術。実務のデプロイの主流</li>
+  <li><strong>テスト</strong> … <code>go test</code> でハンドラの自動テストを書く</li>
+  <li><strong>.NETで同じものを作る</strong> … チームの環境が.NETなら、この教材のTask APIをC# (ASP.NET Core) で作り直してみてください。概念が全部共通していることに驚くはずです。それが「バックエンドがわかった」ということです</li>
+</ol>
+
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>

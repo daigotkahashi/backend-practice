@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第5章 MySQL入門とCRUD | Go バックエンド入門</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">CHAPTER 05</span>
+<h1>MySQL入門とCRUD</h1>
+<p class="lead">データベースの世界に入ります。MySQLをインストールし、SQLという言語でデータを「作る・読む・更新する・消す」の4操作（CRUD）を身につけます。</p>
+
+<div class="box goal">
+  <span class="box-title">この章のゴール</span>
+  <ul>
+    <li>MySQLを起動して <code>mysql</code> コマンドで接続できる</li>
+    <li>データベースとテーブルを作れる</li>
+    <li>SELECT / INSERT / UPDATE / DELETE が書ける</li>
+  </ul>
+</div>
+
+<h2>1. MySQLとは・RDBの用語</h2>
+<p>MySQLは<strong>リレーショナルデータベース（RDB）</strong>の一種です。データを「表（テーブル）」の形で管理します。Excelをイメージすると近いです。</p>
+<table>
+  <tr><th>用語</th><th>Excelでいうと</th><th>説明</th></tr>
+  <tr><td>データベース</td><td>ブック（ファイル）</td><td>テーブルの入れ物。アプリごとに1つ作るのが普通</td></tr>
+  <tr><td>テーブル</td><td>シート</td><td>1種類のデータの表（users, tasks など）</td></tr>
+  <tr><td>カラム（列）</td><td>列</td><td>項目。name, email など。<strong>型がある</strong></td></tr>
+  <tr><td>行（レコード）</td><td>行</td><td>データ1件分</td></tr>
+  <tr><td>SQL</td><td>（数式・フィルタ操作）</td><td>データベースを操作するための言語</td></tr>
+</table>
+
+<h2>2. インストールと起動</h2>
+<pre><code>brew install mysql
+brew services start mysql   # バックグラウンドで起動（Mac起動時に自動起動）</code></pre>
+<p>接続してみます。初期状態では root ユーザー・パスワードなしで入れます。</p>
+<pre><code>mysql -u root</code></pre>
+<p><code>mysql&gt;</code> というプロンプトが出れば成功です。これがMySQLとの対話画面（クライアント）です。抜けるときは <code>exit</code> と打ちます。</p>
+<div class="box tip">
+  <span class="box-title">つまずいたら</span>
+  <code>ERROR 2002 ... socket</code> と出る場合はMySQL自体が起動していません。<code>brew services list</code> で状態を確認し、<code>brew services restart mysql</code> を試してください。
+</div>
+
+<h2>3. データベースとテーブルを作る</h2>
+<p>以下、<code>mysql&gt;</code> プロンプトの中で実行します。SQLは<strong>文末にセミコロン必須</strong>です。キーワードは大文字・小文字どちらでも動きますが、慣習として大文字で書くことが多いです。</p>
+<pre><code>-- データベースを作成して選択する
+CREATE DATABASE study_db;
+USE study_db;
+
+-- ユーザーテーブルを作成
+CREATE TABLE users (
+    id INT AUTO_INCREMENT PRIMARY KEY,   -- 自動採番の主キー
+    name VARCHAR(100) NOT NULL,          -- 100文字までの文字列、必須
+    email VARCHAR(255) NOT NULL UNIQUE,  -- 重複禁止
+    age INT,                             -- NULL(未設定)を許可
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP  -- 作成日時を自動記録
+);
+
+-- テーブル一覧・構造の確認
+SHOW TABLES;
+DESC users;</code></pre>
+
+<h3>主なデータ型</h3>
+<table>
+  <tr><th>型</th><th>用途</th><th>例</th></tr>
+  <tr><td><code>INT</code> / <code>BIGINT</code></td><td>整数</td><td>ID、個数、年齢</td></tr>
+  <tr><td><code>VARCHAR(n)</code></td><td>可変長文字列（n文字まで）</td><td>名前、メールアドレス</td></tr>
+  <tr><td><code>TEXT</code></td><td>長い文字列</td><td>記事本文、コメント</td></tr>
+  <tr><td><code>DECIMAL(10,2)</code></td><td>正確な小数</td><td>金額（浮動小数の誤差を避ける）</td></tr>
+  <tr><td><code>BOOLEAN</code></td><td>真偽値（実体はTINYINT）</td><td>公開フラグ</td></tr>
+  <tr><td><code>DATE</code> / <code>DATETIME</code></td><td>日付／日時</td><td>誕生日、作成日時</td></tr>
+</table>
+
+<h3>主な制約</h3>
+<ul>
+  <li><code>PRIMARY KEY</code>（主キー）… <strong>行を一意に特定するためのカラム</strong>。テーブルに必ず1つ用意する。<code>AUTO_INCREMENT</code> と組み合わせて自動採番のidにするのが定番</li>
+  <li><code>NOT NULL</code> … 空（NULL）を禁止する</li>
+  <li><code>UNIQUE</code> … 値の重複を禁止する（メールアドレスなど）</li>
+  <li><code>DEFAULT</code> … 値を指定しなかったときの初期値</li>
+</ul>
+
+<h2>4. INSERT：データを入れる（Create）</h2>
+<pre><code>INSERT INTO users (name, email, age) VALUES ('佐藤', 'sato@example.com', 28);
+INSERT INTO users (name, email, age) VALUES ('鈴木', 'suzuki@example.com', 34);
+
+-- まとめて入れることもできる
+INSERT INTO users (name, email, age) VALUES
+    ('高橋', 'takahashi@example.com', 25),
+    ('田中', 'tanaka@example.com', NULL),   -- ageは未設定でもOK（NULL許可のため）
+    ('伊藤', 'ito@example.com', 41);</code></pre>
+<p><code>id</code> と <code>created_at</code> は指定していないのに自動で入ります（AUTO_INCREMENTとDEFAULTのおかげ）。試しに同じemailをもう一度INSERTすると、UNIQUE制約違反のエラーになることも確認してみてください。</p>
+
+<h2>5. SELECT：データを読む（Read）</h2>
+<p>SQLの中で圧倒的に使用頻度が高いのがSELECTです。</p>
+<pre><code>-- 全カラム・全行
+SELECT * FROM users;
+
+-- カラムを絞る
+SELECT name, email FROM users;
+
+-- WHERE：条件で行を絞る
+SELECT * FROM users WHERE age >= 30;
+SELECT * FROM users WHERE name = '佐藤';
+SELECT * FROM users WHERE age >= 25 AND age < 40;
+SELECT * FROM users WHERE name = '佐藤' OR name = '鈴木';
+SELECT * FROM users WHERE name IN ('佐藤', '鈴木');   -- ORの短縮形
+SELECT * FROM users WHERE email LIKE '%@example.com'; -- 部分一致（%が任意文字列）
+SELECT * FROM users WHERE age IS NULL;                -- NULLの比較は = ではなく IS
+
+-- ORDER BY：並び替え（ASC=昇順がデフォルト、DESC=降順）
+SELECT * FROM users ORDER BY age DESC;
+
+-- LIMIT：件数制限（ページネーションの基礎）
+SELECT * FROM users ORDER BY id LIMIT 3;           -- 先頭3件
+SELECT * FROM users ORDER BY id LIMIT 3 OFFSET 3;  -- 4件目から3件（2ページ目）</code></pre>
+
+<div class="box tip">
+  <span class="box-title">SELECT文の読み方</span>
+  <code>SELECT 何を FROM どのテーブルから WHERE どの条件で ORDER BY どう並べて LIMIT 何件</code>。英語の語順のまま読めます。
+</div>
+
+<h2>6. UPDATE：データを更新する（Update）</h2>
+<pre><code>UPDATE users SET age = 29 WHERE name = '佐藤';
+
+-- 複数カラムを同時に更新
+UPDATE users SET name = '田中(改)', age = 30 WHERE id = 4;</code></pre>
+
+<div class="box warn">
+  <span class="box-title">絶対にWHEREを忘れない</span>
+  <code>UPDATE users SET age = 29;</code> と書くと<strong>全ユーザーの年齢が29歳になります</strong>。UPDATEとDELETEは、先に同じWHERE条件で <code>SELECT * FROM users WHERE ...</code> を実行して対象を確認してから流す癖をつけましょう。実務ではこれで事故が起きます。
+</div>
+
+<h2>7. DELETE：データを消す（Delete）</h2>
+<pre><code>DELETE FROM users WHERE id = 5;
+
+-- 全件削除（WHEREなし）は本当に全部消えるので注意
+-- DELETE FROM users;</code></pre>
+<div class="box tip">
+  <span class="box-title">実務では「論理削除」もよく使う</span>
+  実際のサービスでは行を物理的に消さず、<code>deleted_at DATETIME</code> カラムに削除日時を入れて「消えたことにする」設計（論理削除）も多いです。復元やトラブル調査ができるためです。
+</div>
+
+<h2>8. CRUDとHTTPメソッドの対応</h2>
+<p>第4章のHTTPメソッドと、この章のSQLはきれいに対応します。バックエンドの仕事の大半は<strong>この対応表の橋渡し</strong>です。</p>
+<table>
+  <tr><th>操作</th><th>HTTPメソッド</th><th>SQL</th></tr>
+  <tr><td>Create（作成）</td><td>POST</td><td>INSERT</td></tr>
+  <tr><td>Read（取得）</td><td>GET</td><td>SELECT</td></tr>
+  <tr><td>Update（更新）</td><td>PUT / PATCH</td><td>UPDATE</td></tr>
+  <tr><td>Delete（削除）</td><td>DELETE</td><td>DELETE</td></tr>
+</table>
+
+<h2>9. 演習</h2>
+<ol>
+  <li><code>products</code> テーブル（id, name, price DECIMAL(10,2), stock INT, created_at）を作成する</li>
+  <li>商品を5件INSERTする（うち1件は在庫0にする）</li>
+  <li>「価格が1000円以上の商品を、価格の高い順に」SELECTする</li>
+  <li>在庫0の商品の在庫を10に UPDATE する（先にSELECTで対象確認！）</li>
+  <li>一番安い商品をDELETEする</li>
+</ol>
+
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>

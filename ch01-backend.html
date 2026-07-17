@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第1章 バックエンドとは何か | Go バックエンド入門</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">CHAPTER 01</span>
+<h1>バックエンドとは何か</h1>
+<p class="lead">コードを書く前に、まず全体像をつかみます。フロントエンドの知識を土台に「サーバー側で何が起きているのか」を理解しましょう。</p>
+
+<div class="box goal">
+  <span class="box-title">この章のゴール</span>
+  <ul>
+    <li>フロントエンドとバックエンドの役割分担を説明できる</li>
+    <li>HTTPリクエスト／レスポンスの流れがわかる</li>
+    <li>API・データベースがどこで登場するかがわかる</li>
+  </ul>
+</div>
+
+<h2>1. フロントエンドとバックエンドの関係</h2>
+<p>あなたがフロントエンドで書いてきた JavaScript の <code>fetch()</code> を思い出してください。</p>
+<pre><code>// フロントエンドでよく書くコード
+const res = await fetch("https://example.com/api/users");
+const users = await res.json();</code></pre>
+<p>この <code>fetch</code> の「向こう側」で動いているプログラムが<strong>バックエンド</strong>です。バックエンドは、フロントエンドからのリクエストを受け取り、必要な処理（データベースの読み書き・認証・計算など）を行い、結果を返します。</p>
+
+<div class="diagram">┌──────────────┐    ① HTTPリクエスト     ┌──────────────┐    ③ SQL     ┌──────────┐
+│ フロントエンド │ ──────────────────▶ │ バックエンド   │ ─────────▶ │  MySQL   │
+│ (ブラウザ/JS)  │                       │ (Goのサーバー) │             │ (データ)  │
+│              │ ◀────────────────── │              │ ◀───────── │          │
+└──────────────┘    ② HTTPレスポンス    └──────────────┘    ④ 結果    └──────────┘
+                       (JSONなど)</div>
+
+<table>
+  <tr><th></th><th>フロントエンド</th><th>バックエンド</th></tr>
+  <tr><td>動く場所</td><td>ユーザーのブラウザ</td><td>サーバー（データセンターやクラウド上のコンピュータ）</td></tr>
+  <tr><td>主な役割</td><td>画面の表示・操作</td><td>データの保存・取得、認証、ビジネスロジック</td></tr>
+  <tr><td>言語の例</td><td>JavaScript / TypeScript</td><td>Go, C#(.NET), Java, Ruby, Python など</td></tr>
+  <tr><td>信頼できるか</td><td>できない（ユーザーが改ざん可能）</td><td>できる（自分たちの管理下にある）</td></tr>
+</table>
+
+<div class="box tip">
+  <span class="box-title">重要な考え方：サーバーは「ただのコンピュータ」</span>
+  「サーバー」と聞くと特別な機械に思えますが、実体は<strong>電源を入れっぱなしにして、リクエストを待ち続けるプログラムを動かしているだけの普通のコンピュータ</strong>です。この章の後半で、あなたのMacもサーバーになれることを体験します。
+</div>
+
+<h2>2. HTTPの基本</h2>
+<p>フロントエンドとバックエンドの会話はすべて<strong>HTTP</strong>というルール（プロトコル）で行われます。会話は必ず「リクエスト → レスポンス」のペアです。</p>
+
+<h3>リクエストの中身</h3>
+<pre><code>GET /api/users/42 HTTP/1.1        ← メソッド + パス
+Host: example.com                  ← ヘッダー（宛先やメタ情報）
+Authorization: Bearer xxxxx        ← ヘッダー（認証トークンなど）
+
+(GETの場合ボディは空)</code></pre>
+
+<h3>メソッド＝「何をしたいか」</h3>
+<table>
+  <tr><th>メソッド</th><th>意味</th><th>例</th></tr>
+  <tr><td><code>GET</code></td><td>データを取得したい</td><td>ユーザー一覧がほしい</td></tr>
+  <tr><td><code>POST</code></td><td>データを新規作成したい</td><td>新しいユーザーを登録する</td></tr>
+  <tr><td><code>PUT</code> / <code>PATCH</code></td><td>データを更新したい</td><td>プロフィールを変更する</td></tr>
+  <tr><td><code>DELETE</code></td><td>データを削除したい</td><td>投稿を削除する</td></tr>
+</table>
+
+<h3>レスポンスの中身</h3>
+<pre><code>HTTP/1.1 200 OK                    ← ステータスコード
+Content-Type: application/json     ← ボディの形式
+
+{"id": 42, "name": "takahashi"}    ← ボディ（実際のデータ）</code></pre>
+
+<h3>ステータスコード＝「結果どうだったか」</h3>
+<table>
+  <tr><th>コード</th><th>意味</th><th>よく見る例</th></tr>
+  <tr><td><code>200 OK</code></td><td>成功</td><td>正常にデータを返せた</td></tr>
+  <tr><td><code>201 Created</code></td><td>作成成功</td><td>POSTで新規作成できた</td></tr>
+  <tr><td><code>400 Bad Request</code></td><td>リクエストがおかしい</td><td>必須項目が足りない</td></tr>
+  <tr><td><code>401 / 403</code></td><td>認証・権限エラー</td><td>ログインしていない／権限がない</td></tr>
+  <tr><td><code>404 Not Found</code></td><td>見つからない</td><td>存在しないURLやデータ</td></tr>
+  <tr><td><code>500 Internal Server Error</code></td><td>サーバー側のバグ・障害</td><td>バックエンドのコードが例外を起こした</td></tr>
+</table>
+
+<div class="box tip">
+  <span class="box-title">覚え方</span>
+  <strong>4xx はクライアント（呼び出し側）が悪い、5xx はサーバー（バックエンド）が悪い</strong>。自分のAPIが500を返したら、それは自分のコードのバグです。
+</div>
+
+<h2>3. APIとは</h2>
+<p><strong>API（Application Programming Interface）</strong>とは、バックエンドが外部に公開している「window（窓口）」のことです。Web開発の文脈では、多くの場合こういうものを指します。</p>
+<ul>
+  <li><code>GET /api/tasks</code> にアクセスするとタスク一覧のJSONが返ってくる</li>
+  <li><code>POST /api/tasks</code> にJSONを送ると新しいタスクが登録される</li>
+</ul>
+<p>このように「URLのパス」と「HTTPメソッド」の組み合わせで機能を整理したAPIを <strong>REST API</strong> と呼びます。第9章で実際に作ります。</p>
+
+<h2>4. データベースはなぜ必要か</h2>
+<p>バックエンドのプログラムは再起動すると変数の中身をすべて忘れます。またサーバーを2台に増やすと、それぞれのメモリの中身はバラバラです。だから<strong>データを永続的に、一元的に保存する専用の場所</strong>が必要になります。それがデータベース（本チュートリアルではMySQL）です。</p>
+<ul>
+  <li><strong>永続化</strong> … サーバーを再起動してもデータが消えない</li>
+  <li><strong>検索</strong> … 「30歳以上のユーザーだけ」のような条件検索が高速にできる</li>
+  <li><strong>整合性</strong> … 同時に複数人が書き込んでもデータが壊れない仕組みがある</li>
+</ul>
+
+<h2>5. 体験してみる：curlでAPIを叩く</h2>
+<p>ターミナルからHTTPリクエストを送れる <code>curl</code> コマンドで、実在する公開APIを叩いてみましょう。ターミナルを開いて実行してください。</p>
+<pre><code>curl https://api.github.com/users/golang</code></pre>
+<p>GitHubのバックエンドがJSONを返してくれます。<code>-i</code> を付けるとステータスコードやヘッダーも見えます。</p>
+<pre><code>curl -i https://api.github.com/users/golang</code></pre>
+<p>ブラウザの <code>fetch()</code> がやっていることを、いまターミナルから手動でやりました。<strong>バックエンド開発とは、この「リクエストを受けて応答を返す側」を作ること</strong>です。</p>
+
+<div class="box warn">
+  <span class="box-title">用語の整理</span>
+  <ul>
+    <li><strong>サーバー</strong> … リクエストを待ち受けるプログラム、またはそれが動くコンピュータ</li>
+    <li><strong>エンドポイント</strong> … APIの1つ1つのURL（例：<code>/api/users</code>）</li>
+    <li><strong>JSON</strong> … フロントとバックがデータをやり取りする共通フォーマット</li>
+    <li><strong>localhost</strong> … 「自分自身のコンピュータ」を指す特別なホスト名（IPだと127.0.0.1）</li>
+    <li><strong>ポート番号</strong> … 1台のコンピュータ内の「窓口番号」。Webは80/443、開発中は8080などをよく使う</li>
+  </ul>
+</div>
+
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>

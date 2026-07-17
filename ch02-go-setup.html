@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第2章 Goの環境構築 | Go バックエンド入門</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">CHAPTER 02</span>
+<h1>Goの環境構築</h1>
+<p class="lead">Goをインストールして、最初のプログラムを動かします。Node.jsで言う「npm init して node index.js する」までに相当する部分です。</p>
+
+<div class="box goal">
+  <span class="box-title">この章のゴール</span>
+  <ul>
+    <li>Goをインストールして <code>go version</code> が動く</li>
+    <li>Goモジュール（プロジェクト）を作って Hello World を実行できる</li>
+    <li><code>go run</code> / <code>go build</code> / <code>go mod</code> の役割がわかる</li>
+  </ul>
+</div>
+
+<h2>1. Goをインストールする</h2>
+<p>macOSならHomebrewが手軽です。</p>
+<pre><code>brew install go</code></pre>
+<p>インストールできたか確認します。</p>
+<pre><code>go version
+# 例: go version go1.24.x darwin/arm64 のように表示されればOK</code></pre>
+<div class="box tip">
+  <span class="box-title">Homebrewが入っていない場合</span>
+  <a href="https://go.dev/dl/">go.dev/dl</a> から公式インストーラー（.pkg）をダウンロードしても同じです。
+</div>
+
+<h2>2. プロジェクト（モジュール）を作る</h2>
+<p>Goでは1つのプロジェクトを「モジュール」と呼びます。Node.jsの <code>package.json</code> に相当するのが <code>go.mod</code> ファイルです。</p>
+<pre><code>mkdir hello && cd hello
+go mod init hello</code></pre>
+<p>すると <code>go.mod</code> というファイルができます。中身はこれだけです。</p>
+<pre><code>module hello
+
+go 1.24</code></pre>
+
+<table>
+  <tr><th>Node.js</th><th>Go</th><th>役割</th></tr>
+  <tr><td><code>package.json</code></td><td><code>go.mod</code></td><td>プロジェクト名と依存パッケージの宣言</td></tr>
+  <tr><td><code>package-lock.json</code></td><td><code>go.sum</code></td><td>依存パッケージのバージョン固定（自動生成）</td></tr>
+  <tr><td><code>npm install xxx</code></td><td><code>go get xxx</code></td><td>パッケージの追加</td></tr>
+  <tr><td><code>node index.js</code></td><td><code>go run main.go</code></td><td>プログラムの実行</td></tr>
+  <tr><td>（該当なし）</td><td><code>go build</code></td><td>実行ファイル（バイナリ）の生成 ← Goの強み</td></tr>
+</table>
+
+<h2>3. Hello, World</h2>
+<p>プロジェクト直下に <code>main.go</code> を作ります。</p>
+<span class="filename">main.go</span>
+<pre><code>package main
+
+import "fmt"
+
+func main() {
+    fmt.Println("Hello, バックエンドの世界!")
+}</code></pre>
+<p>実行します。</p>
+<pre><code>go run main.go
+# Hello, バックエンドの世界!</code></pre>
+
+<h3>コードの意味</h3>
+<ul>
+  <li><code>package main</code> … 「このファイルは実行可能プログラムの一部です」という宣言。Goのコードは必ずどこかのパッケージに属します。</li>
+  <li><code>import "fmt"</code> … 標準ライブラリの <code>fmt</code>（フォーマット出力）パッケージを読み込む。JSの <code>import</code> と同じ感覚です。</li>
+  <li><code>func main()</code> … プログラムの入口。<code>go run</code> するとここから実行が始まります。</li>
+</ul>
+
+<h2>4. go build を体験する</h2>
+<p>Goの大きな特徴は、<strong>1つの実行ファイル（バイナリ）にコンパイルできる</strong>ことです。これがのちのデプロイ（第10章）で効いてきます。</p>
+<pre><code>go build -o hello .
+./hello
+# Hello, バックエンドの世界!</code></pre>
+<p>できあがった <code>hello</code> というファイルは、<strong>Goが入っていないコンピュータでも動きます</strong>。Node.jsアプリを動かすにはNode.js本体が必要ですが、Goはバイナリを1個コピーするだけ。「ビルドしてデプロイ」が非常にシンプルになります。</p>
+
+<h2>5. よく使うgoコマンド一覧</h2>
+<table>
+  <tr><th>コマンド</th><th>説明</th></tr>
+  <tr><td><code>go run .</code></td><td>その場でコンパイルして実行（開発中はこれ）</td></tr>
+  <tr><td><code>go build</code></td><td>実行ファイルを生成（デプロイ用）</td></tr>
+  <tr><td><code>go mod init 名前</code></td><td>新しいモジュールを作る</td></tr>
+  <tr><td><code>go get パッケージ</code></td><td>外部パッケージを追加（例：MySQLドライバ）</td></tr>
+  <tr><td><code>go mod tidy</code></td><td>使っていない依存を整理・不足を追加</td></tr>
+  <tr><td><code>go fmt ./...</code></td><td>コードを公式ルールで自動整形</td></tr>
+  <tr><td><code>go test ./...</code></td><td>テストを実行</td></tr>
+</table>
+
+<div class="box tip">
+  <span class="box-title">gofmt という文化</span>
+  Goには公式のフォーマッターがあり、<strong>インデントや改行位置の「流儀」が全世界で統一</strong>されています。「人によって書き方が違って読めない」が起こりにくいのは、Goが学習用に向いている理由のひとつです。エディタの保存時フォーマットをONにしておきましょう（CursorはGo拡張を入れると自動で効きます）。
+</div>
+
+<h2>6. 演習</h2>
+<ol>
+  <li><code>fmt.Println</code> を複数行書いて、自己紹介を出力するプログラムを作る</li>
+  <li><code>go build</code> で作ったバイナリをデスクトップにコピーして、そこから実行してみる（どこでも動くことを確認）</li>
+  <li><code>go fmt ./...</code> を実行して、わざと崩したインデントが直ることを確認する</li>
+</ol>
+
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>

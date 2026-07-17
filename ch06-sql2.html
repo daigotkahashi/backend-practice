@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第6章 SQL応用（JOIN・集計） | Go バックエンド入門</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">CHAPTER 06</span>
+<h1>SQL応用（JOIN・集計・インデックス）</h1>
+<p class="lead">RDBの真価は「複数のテーブルを関連づけて扱える」ことにあります。この章ではテーブルを結合するJOIN、データを集計するGROUP BY、そして高速化の鍵となるインデックスを学びます。</p>
+
+<div class="box goal">
+  <span class="box-title">この章のゴール</span>
+  <ul>
+    <li>外部キーで2つのテーブルを関連づけられる</li>
+    <li>INNER JOIN / LEFT JOIN を使い分けられる</li>
+    <li>COUNT・SUM・GROUP BY で集計クエリが書ける</li>
+  </ul>
+</div>
+
+<h2>1. 準備：関連する2つのテーブル</h2>
+<p>「ユーザーが投稿を書く」ブログを想定します。<code>study_db</code> に以下を作ってください（第5章のusersが残っていれば <code>DROP TABLE users;</code> で消してから）。</p>
+<pre><code>USE study_db;
+
+CREATE TABLE users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(255) NOT NULL UNIQUE
+);
+
+CREATE TABLE posts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,               -- ★ どのユーザーの投稿かを示す
+    title VARCHAR(200) NOT NULL,
+    body TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id)  -- ★ 外部キー制約
+);
+
+INSERT INTO users (name, email) VALUES
+    ('佐藤', 'sato@example.com'),
+    ('鈴木', 'suzuki@example.com'),
+    ('高橋', 'takahashi@example.com');
+
+INSERT INTO posts (user_id, title, body) VALUES
+    (1, 'Goを始めました', '環境構築をしました'),
+    (1, 'HTTPサーバーを作った', 'net/httpすごい'),
+    (2, 'MySQL入門', 'CRUDを覚えた');
+    -- 高橋(id=3)はまだ投稿ゼロ</code></pre>
+
+<h3>外部キー（FOREIGN KEY）とは</h3>
+<p><code>posts.user_id</code> には「usersテーブルのid」が入ります。このように<strong>他のテーブルの主キーを参照するカラム</strong>を外部キーと呼びます。これが「リレーション（関連）を貼る」の正体です。</p>
+<div class="diagram">users                          posts
+┌────┬────────┐        ┌────┬─────────┬──────────────────┐
+│ id │ name   │        │ id │ user_id │ title            │
+├────┼────────┤        ├────┼─────────┼──────────────────┤
+│ 1  │ 佐藤   │◀──┐   │ 1  │    1 ───┼─ Goを始めました   │
+│ 2  │ 鈴木   │◀─┐└──│ 2  │    1 ───┼─ HTTPサーバーを…  │
+│ 3  │ 高橋   │   └────│ 3  │    2 ───┼─ MySQL入門       │
+└────┴────────┘        └────┴─────────┴──────────────────┘
+        1人のユーザー ──── 複数の投稿 （1対多の関係）</div>
+<p><code>FOREIGN KEY ... REFERENCES</code> という制約を付けると、MySQLが整合性を守ってくれます。存在しない <code>user_id = 99</code> でINSERTしようとするとエラーになります。試してみてください。</p>
+
+<h2>2. INNER JOIN：関連データをつなげて取る</h2>
+<p>「投稿の一覧を、<strong>投稿者の名前つきで</strong>」取りたい。postsにはuser_idという数字しかないので、usersと<strong>結合（JOIN）</strong>します。</p>
+<pre><code>SELECT posts.id, posts.title, users.name
+FROM posts
+INNER JOIN users ON posts.user_id = users.id;</code></pre>
+<pre><code>+----+--------------------------+--------+
+| id | title                    | name   |
++----+--------------------------+--------+
+|  1 | Goを始めました            | 佐藤   |
+|  2 | HTTPサーバーを作った      | 佐藤   |
+|  3 | MySQL入門                | 鈴木   |
++----+--------------------------+--------+</code></pre>
+<p>読み方：「postsを起点に、<code>posts.user_id = users.id</code> が一致する行同士をくっつける」。<code>ON</code> が「どのカラム同士を紐づけるか」の指定です。</p>
+<p>テーブル名には別名（エイリアス）を付けるのが慣習です。以降はこの書き方をします。</p>
+<pre><code>SELECT p.id, p.title, u.name
+FROM posts AS p
+INNER JOIN users AS u ON p.user_id = u.id
+WHERE u.name = '佐藤'          -- JOINした結果にWHEREも使える
+ORDER BY p.created_at DESC;</code></pre>
+
+<h2>3. LEFT JOIN：相手がいなくても行を残す</h2>
+<p>「<strong>全ユーザー</strong>と、その投稿の一覧」を取りたいとします。INNER JOINだと投稿ゼロの高橋さんが結果から消えてしまいます。左側（FROM側）のテーブルの行を必ず残すのが <code>LEFT JOIN</code> です。</p>
+<pre><code>SELECT u.name, p.title
+FROM users AS u
+LEFT JOIN posts AS p ON p.user_id = u.id;</code></pre>
+<pre><code>+--------+--------------------------+
+| name   | title                    |
++--------+--------------------------+
+| 佐藤   | Goを始めました            |
+| 佐藤   | HTTPサーバーを作った      |
+| 鈴木   | MySQL入門                |
+| 高橋   | NULL                     |  ← 投稿がなくても行が残り、相手側はNULLになる
++--------+--------------------------+</code></pre>
+<table>
+  <tr><th>JOINの種類</th><th>結果に残る行</th><th>使いどころ</th></tr>
+  <tr><td><code>INNER JOIN</code></td><td>両方に相手がいる行だけ</td><td>「投稿と投稿者」など、必ず対応があるもの</td></tr>
+  <tr><td><code>LEFT JOIN</code></td><td>左のテーブルは全行残す</td><td>「投稿がないユーザーも含めて一覧」</td></tr>
+</table>
+
+<h2>4. 集計関数とGROUP BY</h2>
+<p>「何件あるか」「合計はいくらか」を計算するのが集計関数です。</p>
+<pre><code>SELECT COUNT(*) FROM posts;              -- 投稿の総数
+SELECT COUNT(*) FROM posts WHERE user_id = 1;
+SELECT MAX(created_at) FROM posts;       -- 最新の投稿日時</code></pre>
+<p><strong>GROUP BY</strong> を使うと「〜ごとに」集計できます。「ユーザーごとの投稿数」を出してみます。</p>
+<pre><code>SELECT u.name, COUNT(p.id) AS post_count
+FROM users AS u
+LEFT JOIN posts AS p ON p.user_id = u.id
+GROUP BY u.id, u.name
+ORDER BY post_count DESC;</code></pre>
+<pre><code>+--------+------------+
+| name   | post_count |
++--------+------------+
+| 佐藤   |          2 |
+| 鈴木   |          1 |
+| 高橋   |          0 |   ← LEFT JOINなので0件のユーザーも出る
++--------+------------+</code></pre>
+<ul>
+  <li><code>AS post_count</code> … 結果のカラムに別名を付ける</li>
+  <li>集計後の絞り込みは <code>WHERE</code> ではなく <code>HAVING</code> を使う：<code>HAVING post_count >= 1</code></li>
+</ul>
+<table>
+  <tr><th>関数</th><th>意味</th></tr>
+  <tr><td><code>COUNT(*)</code></td><td>行数</td></tr>
+  <tr><td><code>SUM(col)</code></td><td>合計</td></tr>
+  <tr><td><code>AVG(col)</code></td><td>平均</td></tr>
+  <tr><td><code>MAX(col)</code> / <code>MIN(col)</code></td><td>最大／最小</td></tr>
+</table>
+
+<h2>5. インデックス：検索を高速にする仕組み</h2>
+<p>テーブルの行数が増える（数十万行〜）と、WHEREやJOINが遅くなります。<strong>インデックス</strong>は本の「索引」に相当する仕組みで、特定カラムでの検索を劇的に速くします。</p>
+<pre><code>-- posts.user_id にインデックスを張る
+CREATE INDEX idx_posts_user_id ON posts (user_id);
+
+-- クエリがインデックスを使っているか確認する
+EXPLAIN SELECT * FROM posts WHERE user_id = 1;</code></pre>
+<ul>
+  <li>主キー（PRIMARY KEY）とUNIQUEには自動でインデックスが付く</li>
+  <li><strong>WHERE・JOIN・ORDER BYで頻繁に使うカラム</strong>に張るのが基本（外部キーはまず候補）</li>
+  <li>張りすぎると書き込み（INSERT/UPDATE）が遅くなるので「必要なところにだけ」</li>
+</ul>
+
+<h2>6. トランザクション：まとめて成功 or まとめて失敗</h2>
+<p>「口座Aから引いて口座Bに足す」のような処理は、途中で失敗すると大惨事です。<strong>トランザクション</strong>は複数のSQLを1つの塊として扱い、「全部成功（COMMIT）」か「全部なかったことにする（ROLLBACK）」かを保証します。</p>
+<pre><code>START TRANSACTION;
+UPDATE accounts SET balance = balance - 1000 WHERE id = 1;
+UPDATE accounts SET balance = balance + 1000 WHERE id = 2;
+COMMIT;    -- ここで初めて確定。途中で問題があれば ROLLBACK;</code></pre>
+<p>今は「そういう仕組みがある」と知っていればOKです。GoからDBを使うときに再登場します。</p>
+
+<h2>7. 演習</h2>
+<ol>
+  <li><code>comments</code> テーブル（id, post_id → postsへの外部キー, user_id → usersへの外部キー, body TEXT）を作成し、数件INSERTする</li>
+  <li>「コメント一覧を、コメント者の名前と投稿タイトルつきで」表示する（JOINを2回使う）</li>
+  <li>「投稿ごとのコメント数」をGROUP BYで出す。コメント0件の投稿も表示されるようにする</li>
+  <li><code>EXPLAIN</code> を付けて実行し、結果の見え方の違いを観察する</li>
+</ol>
+
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>

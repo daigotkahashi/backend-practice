@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第7章 DB設計と正規化 | Go バックエンド入門</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">CHAPTER 07</span>
+<h1>DB設計と正規化</h1>
+<p class="lead">「リレーションの貼り方」と「正規化」を学びます。この章はSQLを書く手より、<strong>考え方</strong>が主役です。ダメな設計と直した設計をパターン別にたくさん見ていきます。</p>
+
+<div class="box goal">
+  <span class="box-title">この章のゴール</span>
+  <ul>
+    <li>正規化とは何か、なぜやるのかを説明できる</li>
+    <li>1対多・多対多のリレーションを設計できる</li>
+    <li>「正規化すべきデータ」のにおいを嗅ぎ分けられる</li>
+  </ul>
+</div>
+
+<h2>1. 正規化とは：一言でいうと</h2>
+<p><strong>「同じ情報を2箇所以上に書かない」ようにテーブルを分割すること</strong>です。重複があると何が困るのか、ダメな例で体感しましょう。</p>
+
+<h3>ダメな例：注文を1テーブルに全部入れた</h3>
+<pre><code>orders（注文）
++----+------------+----------------+------------+--------+
+| id | 顧客名      | 顧客メール      | 商品名      | 価格   |
++----+------------+----------------+------------+--------+
+| 1  | 佐藤       | sato@ex.com    | りんご      |    150 |
+| 2  | 佐藤       | sato@ex.com    | みかん      |    100 |
+| 3  | 佐藤       | sato@ex.com    | りんご      |    150 |
+| 4  | 鈴木       | suzuki@ex.com  | りんご      |    150 |
++----+------------+----------------+------------+--------+</code></pre>
+<p>このテーブルには3種類の事故が待っています。</p>
+<ul>
+  <li><strong>更新の事故</strong> … 佐藤さんがメールアドレスを変えたら、3行すべて更新が必要。1行でも漏れると「どっちが正しいの？」状態（更新不整合）</li>
+  <li><strong>削除の事故</strong> … 鈴木さんの注文（id=4）を削除すると、鈴木さんの連絡先ごと消えてしまう</li>
+  <li><strong>追加の事故</strong> … まだ注文していない新規顧客を登録したくても、注文がないと行を作れない</li>
+</ul>
+
+<h3>正規化した設計</h3>
+<pre><code>customers（顧客）           products（商品）
++----+------+--------------+   +----+--------+------+
+| id | name | email        |   | id | name   | price|
++----+------+--------------+   +----+--------+------+
+| 1  | 佐藤 | sato@ex.com  |   | 1  | りんご  |  150 |
+| 2  | 鈴木 | suzuki@ex.com|   | 2  | みかん  |  100 |
++----+------+--------------+   +----+--------+------+
+
+orders（注文）＝「誰が」「何を」のIDだけを持つ
++----+-------------+------------+
+| id | customer_id | product_id |
++----+-------------+------------+
+| 1  |      1      |     1      |
+| 2  |      1      |     2      |
+| 3  |      1      |     1      |
+| 4  |      2      |     1      |
++----+-------------+------------+</code></pre>
+<p>顧客の情報は customers に<strong>1箇所だけ</strong>。メール変更は1行のUPDATEで済み、注文を消しても顧客は残ります。分割した分、表示するときは第6章のJOINでつなぎ直します。<strong>「保存は分けて、表示はJOIN」</strong>が正規化の世界観です。</p>
+
+<h2>2. リレーションの3パターン</h2>
+<p>テーブル同士の関係は、実質この3つしかありません。これで世の中のほとんどのデータが表現できます。</p>
+
+<h3>① 1対多（最頻出）</h3>
+<p>「1人のユーザーは複数の投稿を持つ」「1つのカテゴリに複数の商品が属する」。<strong>「多」側のテーブルに外部キーを置きます</strong>。</p>
+<pre><code>CREATE TABLE posts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,                        -- 「多」側に置く
+    title VARCHAR(200) NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);</code></pre>
+
+<h3>② 多対多（中間テーブルを作る）</h3>
+<p>「1つの投稿に複数のタグ、1つのタグは複数の投稿に付く」。この関係は2つのテーブルだけでは表現できず、<strong>間に「組み合わせを記録するテーブル（中間テーブル）」を挟みます</strong>。</p>
+<div class="diagram">posts ──▶ post_tags ◀── tags
+          （中間テーブル）
+
+post_tags
++---------+--------+
+| post_id | tag_id |
++---------+--------+
+|    1    |   1    |  ← 投稿1に「Go」タグ
+|    1    |   2    |  ← 投稿1に「初心者」タグ
+|    2    |   1    |  ← 投稿2に「Go」タグ
++---------+--------+</div>
+<pre><code>CREATE TABLE tags (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(50) NOT NULL UNIQUE
+);
+
+CREATE TABLE post_tags (
+    post_id INT NOT NULL,
+    tag_id  INT NOT NULL,
+    PRIMARY KEY (post_id, tag_id),            -- 同じ組み合わせの重複を防ぐ複合主キー
+    FOREIGN KEY (post_id) REFERENCES posts(id),
+    FOREIGN KEY (tag_id)  REFERENCES tags(id)
+);
+
+-- 「Goタグが付いた投稿一覧」＝ JOINを2回
+SELECT p.title
+FROM posts AS p
+INNER JOIN post_tags AS pt ON pt.post_id = p.id
+INNER JOIN tags AS t ON t.id = pt.tag_id
+WHERE t.name = 'Go';</code></pre>
+
+<h3>③ 1対1（たまに使う）</h3>
+<p>「ユーザーと、その詳細プロフィール」など。カラムが多すぎるテーブルの分割や、機密情報の分離に使います。外部キーに <code>UNIQUE</code> を付けて「1人につき1行」を保証します。</p>
+<pre><code>CREATE TABLE user_profiles (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL UNIQUE,               -- UNIQUEで1対1を保証
+    bio TEXT,
+    birthday DATE,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);</code></pre>
+
+<h2>3. 「正規化すべきデータ」のパターン集</h2>
+<p>実務でよく見る「におうテーブル」を5パターン挙げます。<strong>自分の設計にこの形が現れたら正規化のサイン</strong>です。</p>
+
+<h3>パターン1：カンマ区切りで複数の値を詰め込んでいる</h3>
+<pre><code>-- ダメな例
+posts: | id | title  | tags          |
+       | 1  | Go入門 | "go,初心者,web" |</code></pre>
+<p>「Goタグの投稿を探す」のにLIKE検索が必要になり、遅い・不正確・集計不能。<strong>→ 多対多（中間テーブル）に分解する</strong>（上の②の形）。</p>
+
+<h3>パターン2：連番カラム（tag1, tag2, tag3...）</h3>
+<pre><code>-- ダメな例
+posts: | id | title | tag1 | tag2 | tag3 |</code></pre>
+<p>4つ目のタグを付けたくなったらテーブル定義の変更が必要。「どれかのカラムに'Go'が入っている投稿」の検索も地獄。<strong>→ これも多対多に分解</strong>。「同じ意味のカラムが番号付きで並んだら100%設計ミス」と覚えてOKです。</p>
+
+<h3>パターン3：他テーブルの情報のコピーを持っている</h3>
+<pre><code>-- ダメな例：ordersが顧客名を直接持つ
+orders: | id | customer_id | customer_name | product_id |</code></pre>
+<p><code>customer_id</code> があれば名前はJOINで取れるのに、コピーを持つと改名時に不整合が起きます。<strong>→ IDだけ持って、名前はJOINで取る</strong>。</p>
+<div class="box tip">
+  <span class="box-title">例外：あえてコピーする場合もある</span>
+  ECサイトの注文履歴では「<strong>購入時点の</strong>価格・商品名」を残す必要があります（商品マスタの価格が変わっても過去の注文金額は変わらないため）。これは重複ではなく「スナップショット」という意図的な設計です。<strong>正規化はゴールではなく道具</strong>で、意図があれば崩すこともあります（非正規化）。ただし初心者のうちは「まず正規化、崩すのは理由を説明できるときだけ」で行きましょう。
+</div>
+
+<h3>パターン4：計算すれば出る値を保存している</h3>
+<pre><code>-- ダメな例：合計金額を保存
+order_items: | order_id | price | quantity | subtotal |  ← subtotal = price × quantity</code></pre>
+<p><code>subtotal</code> は計算で出せるのに保存すると、price更新時にsubtotalの更新を忘れて不整合になります。<strong>→ 計算で出せる値は保存せず、SELECT時に計算する</strong>（<code>SELECT price * quantity AS subtotal ...</code>）。</p>
+
+<h3>パターン5：1つのカラムに複数の意味を持たせている</h3>
+<pre><code>-- ダメな例：住所を1カラムに全部
+users: | id | address                          |
+       | 1  | "東京都渋谷区神南1-2-3 ABCビル4F" |</code></pre>
+<p>「東京都のユーザーだけ」を正確に絞り込めません。<strong>→ 検索・集計に使う単位でカラムを分ける</strong>（prefecture, city, street, building）。逆に検索に使わないなら1カラムでも実害は小さい、という判断もあります。</p>
+
+<h2>4. 正規形の用語（第1〜第3正規形）</h2>
+<p>ここまでやってきたことには教科書的な名前が付いています。用語として整理しておくと、チームの会話やレビューで困りません。</p>
+<table>
+  <tr><th>正規形</th><th>ルール</th><th>上のパターンでいうと</th></tr>
+  <tr><td>第1正規形</td><td>1つのマスに1つの値だけ（繰り返し・カンマ区切り禁止）</td><td>パターン1・2の解消</td></tr>
+  <tr><td>第2正規形</td><td>主キーの一部にだけ依存する情報を分離する</td><td>中間テーブルに商品名を書かない、など</td></tr>
+  <tr><td>第3正規形</td><td>主キー以外に依存する情報を分離する</td><td>パターン3の解消（顧客名はcustomersへ）</td></tr>
+</table>
+<p>実務では「第3正規形までやれば十分」と言われます。厳密な定義の暗記より、<strong>「同じ事実は1箇所にだけ書く」という原則</strong>を体で覚える方が重要です。</p>
+
+<h2>5. 設計の手順（実践プロセス）</h2>
+<p>白紙から設計するときの手順です。例として「オンライン講座サービス」を設計してみます。</p>
+<ol>
+  <li><strong>登場する「モノ」を名詞で洗い出す</strong> … ユーザー、講座、レッスン、受講登録、レビュー</li>
+  <li><strong>モノ同士の関係を言葉にする</strong>
+    <ul>
+      <li>1つの講座は複数のレッスンを持つ → <strong>1対多</strong></li>
+      <li>ユーザーは複数の講座を受講し、講座は複数のユーザーに受講される → <strong>多対多</strong>（受講登録が中間テーブル）</li>
+      <li>ユーザーは講座にレビューを書く → 多対多だが、レビュー本文という属性を持つ中間テーブル</li>
+    </ul>
+  </li>
+  <li><strong>各テーブルのカラムと制約を決める</strong></li>
+</ol>
+<pre><code>CREATE TABLE courses (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    price DECIMAL(10,2) NOT NULL
+);
+
+CREATE TABLE lessons (                        -- 講座:レッスン = 1対多
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    sort_order INT NOT NULL,
+    FOREIGN KEY (course_id) REFERENCES courses(id)
+);
+
+CREATE TABLE enrollments (                    -- ユーザー:講座 = 多対多の中間テーブル
+    user_id INT NOT NULL,
+    course_id INT NOT NULL,
+    enrolled_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, course_id),         -- 同じ講座に二重登録できない
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (course_id) REFERENCES courses(id)
+);
+
+CREATE TABLE reviews (                        -- 属性つきの中間テーブル
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    course_id INT NOT NULL,
+    rating INT NOT NULL,                      -- 1〜5
+    body TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, course_id),              -- 1人1講座1レビューまで
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (course_id) REFERENCES courses(id)
+);</code></pre>
+
+<div class="box tip">
+  <span class="box-title">AIの使い方（メモにあった通り）</span>
+  「◯◯なサービスのDBを設計して。正規化の観点でダメな設計例と直した例も見せて」とAIに頼むのは非常に良い練習法です。ただし<strong>出てきた設計に対して「なぜこのテーブルを分けたのか」を自分で説明できるか</strong>を毎回確認してください。説明できない設計は本番で必ず事故ります。
+</div>
+
+<h2>6. 演習</h2>
+<ol>
+  <li>次のテーブルの問題点を3つ挙げて、正規化した設計に直す：<br>
+  <code>employees(id, name, dept_name, dept_floor, skill1, skill2, skill3)</code></li>
+  <li>「図書館の貸出システム」（本・利用者・貸出記録。同じ本が複数冊ある点に注意）のテーブルを設計し、CREATE TABLE文を書く</li>
+  <li>自分の設計に対して「借りられている本の一覧を利用者名つきで出すSELECT文」を書いて、JOINできることを確かめる</li>
+</ol>
+
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>
