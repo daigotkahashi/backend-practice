@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第6章 E2Eテスト | フロントエンド技能マップ</title>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">優先度 A · CHAPTER 06</span>
+<h1>Playwrightで、画面の操作を自動確認する</h1>
+<p class="lead">E2Eは、人がブラウザでやる操作をコードにしたものです。ボタンを押し、表示を確認し、違えば失敗で止まります。ユニットテストが関数の中を見るのに対して、E2Eはユーザーと同じ出入口だけを見ます。</p>
+
+<div class="box goal">
+  <span class="box-title">30秒で思い出す</span>
+  <p>テストは「画面を開く → ロールで要素を探す → 操作する → 見えるべき文字がある」です。最初の1本は、そのプロダクトで一番高い操作（投稿、送信、購入）だけでよい。この章のランナーは Playwright 本体ではなく、同じ手順をこのページのDOMに対して実行します。</p>
+</div>
+
+<h2>1. ミニアプリに対してテストを走らせる</h2>
+<p>左がアプリ、右がテストの報告です。実行中、いま触っている要素に枠が付きます。最後の1本は、わざと期待を間違えています。失敗の読み方も成果物です。</p>
+
+<div class="demo">
+  <div class="demo-grid">
+    <div class="screen" id="todo-app">
+      <form id="todo-form">
+        <label class="field">やることを入力
+          <input id="todo-input" type="text" name="title">
+        </label>
+        <div class="row" style="margin-top:8px">
+          <button class="btn" type="submit">追加</button>
+        </div>
+      </form>
+      <p id="todo-error" class="mini-label" style="color:#b42318"></p>
+      <ul id="todo-list" style="list-style:none;padding:0;margin:8px 0 0"></ul>
+    </div>
+    <div>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" id="btn-run" type="button">4本のテストを実行</button>
+      </div>
+      <div class="report" id="report">まだ実行していません。</div>
+    </div>
+  </div>
+  <p class="sim">クリックも入力も、このページの本物のフォームに対して行っています。合否は表示された文字を読んで判定しています。Playwrightのプロセスは起動していません。</p>
+</div>
+
+<h2>2. 同じ手順を Playwright に書くとこうなる</h2>
+<p>ランナーが押しているボタンは、<code>getByRole</code> で探しています。CSSのクラス名より、画面に出ている名前で探す方が、見た目の修正でテストが壊れにくいです。</p>
+
+<span class="filename">tests/todo.spec.ts</span>
+<pre><code>import { test, expect } from "@playwright/test";
+
+test("タスクを追加できる", async ({ page }) =&gt; {
+  await page.goto("http://localhost:3000");
+  await page.getByLabel("やることを入力").fill("牛乳を買う");
+  await page.getByRole("button", { name: "追加" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "牛乳を買う" })).toBeVisible();
+});
+
+test("空では追加できない", async ({ page }) =&gt; {
+  await page.goto("http://localhost:3000");
+  await page.getByRole("button", { name: "追加" }).click();
+  await expect(page.getByText("内容を入力してください")).toBeVisible();
+});</code></pre>
+
+<span class="filename">playwright.config.ts</span>
+<pre><code>import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests",
+  use: { baseURL: "http://localhost:3000" },
+  webServer: {
+    command: "npm run dev",
+    url: "http://localhost:3000",
+    reuseExistingServer: true,
+  },
+});</code></pre>
+<p><code>webServer</code> は、テストの前に開発サーバーを上げ、終わったら止めます。手元では <code>npx playwright test</code>、途中の画面を見ながら直すときは <code>npx playwright test --ui</code> です。</p>
+
+<h2>3. 実績として残す最小の形</h2>
+<ol>
+  <li>自分のアプリで、お金や信頼に関わる操作を一つだけ選ぶ</li>
+  <li>その操作のテストを1ファイル書く。ログインが要るなら、テスト用のユーザーでログインするところから書く</li>
+  <li>GitHub Actions で、push のたびにその1本が走るようにする</li>
+  <li>READMEに「何を自動で確認しているか」を3行書く</li>
+</ol>
+<div class="box tip">
+  <span class="box-title">本数を増やさない</span>
+  E2Eは遅く、画面の文言が変わると落ちます。全部のボタンを覆うのが目的ではなく、壊れたら困る一本が、人が触らなくても赤くなる状態が目的です。細かい分岐は、関数のユニットテストへ回します。
+</div>
+
+<h2>見返すチェック</h2>
+<ul>
+  <li>テストが触ってよいのは、ユーザーが見る名前と、見える結果だけ</li>
+  <li>失敗したときは「期待した文字」と「実際の画面」の差を読む</li>
+  <li>最初の成果物は、重要な操作1本と、それを毎回走らせる場所</li>
+</ul>
+
+<div class="done-bar" data-chapter="ch06">
+  <button class="btn secondary" type="button">この章を理解したとして印をつける</button>
+  <span class="done-state"></span>
+</div>
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="demo.js"></script>
+<script>
+const form = document.getElementById("todo-form");
+const input = document.getElementById("todo-input");
+const list = document.getElementById("todo-list");
+const error = document.getElementById("todo-error");
+const report = document.getElementById("report");
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const title = input.value.trim();
+  error.textContent = "";
+  if (!title) {
+    error.textContent = "内容を入力してください";
+    return;
+  }
+  const li = document.createElement("li");
+  li.className = "todo-item";
+  const text = document.createElement("span");
+  text.textContent = title;
+  const done = document.createElement("button");
+  done.type = "button";
+  done.className = "btn secondary";
+  done.textContent = "完了";
+  done.onclick = () => li.classList.toggle("done");
+  li.append(text, done);
+  list.append(li);
+  input.value = "";
+});
+
+function resetApp() {
+  input.value = "";
+  error.textContent = "";
+  list.replaceChildren();
+}
+
+function getByRole(role, name) {
+  const root = document.getElementById("todo-app");
+  if (role === "button") {
+    return [...root.querySelectorAll("button")].find((el) => el.textContent.trim() === name);
+  }
+  if (role === "textbox") return root.querySelector("input");
+  return null;
+}
+
+async function highlight(el) {
+  if (!el) return;
+  el.classList.add("target-ring");
+  await sleep(280);
+  el.classList.remove("target-ring");
+}
+
+const tests = [
+  {
+    name: "タスクを追加できる",
+    async run(step) {
+      await step("入力欄を空にする", () => { input.value = ""; });
+      await step("「牛乳を買う」と入力する", async () => {
+        input.value = "牛乳を買う";
+        await highlight(input);
+      });
+      await step("「追加」をクリックする", async () => {
+        const button = getByRole("button", "追加");
+        await highlight(button);
+        button.click();
+      });
+      await step("リストに「牛乳を買う」が見える", () => {
+        const found = [...list.querySelectorAll("li")].some((li) => li.textContent.includes("牛乳を買う"));
+        if (!found) throw new Error("期待: リストに「牛乳を買う」\n実際: 見つからない");
+      });
+    },
+  },
+  {
+    name: "空では追加できない",
+    async run(step) {
+      await step("入力を空にする", () => { input.value = ""; });
+      await step("「追加」をクリックする", async () => {
+        const button = getByRole("button", "追加");
+        await highlight(button);
+        button.click();
+      });
+      await step("「内容を入力してください」が見える", () => {
+        if (error.textContent !== "内容を入力してください") {
+          throw new Error("期待: 内容を入力してください\n実際: " + (error.textContent || "（空）"));
+        }
+      });
+    },
+  },
+  {
+    name: "完了にできる",
+    async run(step) {
+      await step("「卵を買う」を追加する", async () => {
+        input.value = "卵を買う";
+        getByRole("button", "追加").click();
+        await highlight(list.lastElementChild);
+      });
+      await step("その行の「完了」をクリックする", async () => {
+        const button = list.lastElementChild.querySelector("button");
+        await highlight(button);
+        button.click();
+      });
+      await step("その行が完了状態になる", () => {
+        if (!list.lastElementChild.classList.contains("done")) {
+          throw new Error("期待: 完了の見た目\n実際: 未完了のまま");
+        }
+      });
+    },
+  },
+  {
+    name: "存在しない文言を期待する（失敗見本）",
+    async run(step) {
+      await step("「牛乳を買う」を追加する", () => {
+        input.value = "牛乳を買う";
+        getByRole("button", "追加").click();
+      });
+      await step("リストに「牛肉を買う」が見える", () => {
+        const found = [...list.querySelectorAll("li")].some((li) => li.textContent.includes("牛肉を買う"));
+        if (!found) throw new Error("期待: リストに「牛肉を買う」\n実際: 追加したのは「牛乳を買う」");
+      });
+    },
+  },
+];
+
+let running = false;
+document.getElementById("btn-run").onclick = async () => {
+  if (running) return;
+  running = true;
+  report.textContent = "";
+  let passed = 0;
+  for (const test of tests) {
+    resetApp();
+    const lines = [];
+    const started = performance.now();
+    let failed = null;
+    const step = async (title, fn) => {
+      if (failed) return;
+      try {
+        await fn();
+        lines.push("  ok  " + title);
+        report.textContent = paint(passed);
+      } catch (error) {
+        failed = error;
+        lines.push("  ng  " + title);
+        lines.push("      " + error.message.replaceAll("\n", "\n      "));
+      }
+    };
+    const paint = () => {
+      const mark = failed ? "ng" : "run";
+      return report.textContent;
+    };
+    await test.run(step);
+    const sec = ((performance.now() - started) / 1000).toFixed(1);
+    if (failed) {
+      report.textContent += "ng  " + test.name + " (" + sec + "s)\n" + lines.join("\n") + "\n\n";
+    } else {
+      passed += 1;
+      report.textContent += "ok  " + test.name + " (" + sec + "s)\n" + lines.join("\n") + "\n\n";
+    }
+    await sleep(200);
+  }
+  report.textContent += passed + " passed, " + (tests.length - passed) + " failed";
+  running = false;
+};
+</script>
+</body>
+</html>

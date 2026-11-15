@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第4章 コンポーネントの粒度 | フロントエンド技能マップ</title>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">優先度 A · CHAPTER 04</span>
+<h1>見た目の部品と、データを取る部品</h1>
+<p class="lead">Presentational / Container は、「描く関数」と「取る関数」を混ぜない、という分け方です。同じカードを別のデータで使い回せるようになります。今のコードベースでは、Container の中身をカスタムフックへ移すことが多いですが、分け方の考え方は同じです。</p>
+
+<div class="box goal">
+  <span class="box-title">30秒で思い出す</span>
+  <p>見た目のコンポーネントは props だけで描く。fetch も loading も知らない。データを取る側が、成功したオブジェクトを props に渡す。見た目を変えても取得は触らず、取得を変えてもJSXは触らない。</p>
+</div>
+
+<h2>1. フォローボタンを押したとき、どの関数が動くか</h2>
+<p>カードは二つあります。見た目を作っている関数は一つです。フォローを押すと、状態を持っている側だけが更新し、見た目の関数は新しい props で描き直されるだけです。</p>
+
+<div class="demo">
+  <div class="demo-grid">
+    <div>
+      <div id="cards"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn secondary" id="btn-style" type="button">見た目だけを細いカードに変える</button>
+        <button class="btn secondary" id="btn-reload" type="button">1人目を取り直す</button>
+      </div>
+    </div>
+    <div>
+      <div class="log" id="log-ui" aria-live="polite"></div>
+    </div>
+  </div>
+  <p class="sim">APIの代わりに0.4秒待っています。UserCard は fetch を呼びません。この制約はコードで守っています。</p>
+</div>
+
+<h2>2. ファイルは三つに割れる</h2>
+<p>タブを切り替えると、それぞれの責務だけが見えます。デモでフォローを押したあとに「Container」を開くと、状態を変えているのがそちらだと確認できます。</p>
+
+<div class="demo filetab">
+  <div class="row" id="file-tabs"></div>
+  <pre><code id="file-body"></code></pre>
+</div>
+
+<div class="box tip">
+  <span class="box-title">現場での置き場所</span>
+  Container コンポーネントに fetch を直接書いても動きます。ただ、同じ取得を別の見た目でも使うなら、<code>useUser(id)</code> にロジックを寄せて、Container は「フックを呼んで UserCard に渡す」だけにします。古典的なパターンとフックは、対立ではなく、ロジックの置き棚が関数に変わった形です。
+</div>
+
+<h2>見返すチェック</h2>
+<ul>
+  <li>見た目の部品の引数は、描画に必要なデータと、クリック時に呼ぶ関数だけ</li>
+  <li>loading と error は、データを取る側が持つ。カードは成功したデータだけを受け取る</li>
+  <li>同じ見た目を二件に出すときは、JSXをコピーせず、props を変えて同じ関数を二回呼ぶ</li>
+</ul>
+
+<div class="done-bar" data-chapter="ch04">
+  <button class="btn secondary" type="button">この章を理解したとして印をつける</button>
+  <span class="done-state"></span>
+</div>
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="demo.js"></script>
+<script>
+const PEOPLE = {
+  1: { id: 1, name: "高橋", role: "UI" },
+  2: { id: 2, name: "佐藤", role: "API" },
+};
+
+const log = createLog(document.getElementById("log-ui"));
+const cards = document.getElementById("cards");
+let compact = false;
+
+function fetchUser(id) {
+  log.line("useUser(" + id + "): 取得を開始。UserCard はこの関数を知らない。", "now");
+  return new Promise((resolve) => {
+    setTimeout(() => resolve(PEOPLE[id]), 400);
+  });
+}
+
+function UserCard(user, following, onFollow) {
+  const card = document.createElement("div");
+  card.className = "user-card" + (compact ? " compact" : "");
+  const text = document.createElement("div");
+  const name = document.createElement("strong");
+  name.textContent = user.name;
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  meta.textContent = user.role + (following ? " · フォロー中" : "");
+  text.append(name, meta);
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn secondary";
+  btn.textContent = following ? "解除" : "フォロー";
+  btn.onclick = onFollow;
+  card.append(text, btn);
+  return card;
+}
+
+const sections = [1, 2].map((id) => {
+  const root = document.createElement("div");
+  root.style.marginBottom = "8px";
+  cards.append(root);
+  return { id, root, user: null, following: false };
+});
+
+function renderSection(section, reason) {
+  section.root.replaceChildren();
+  if (!section.user) {
+    section.root.textContent = "読み込み中…";
+    return;
+  }
+  log.line("UserCard: props は { name: " + section.user.name + ", following: " + section.following + " }。" + reason, "muted");
+  section.root.append(UserCard(section.user, section.following, () => {
+    section.following = !section.following;
+    log.line("Container: フォロー状態を " + section.following + " に変えた。取得はやり直していない。", "good");
+    renderSection(section, "クリック後の描き直し。");
+  }));
+}
+
+function loadSection(section) {
+  section.user = null;
+  section.following = false;
+  renderSection(section, "");
+  fetchUser(section.id).then((data) => {
+    section.user = data;
+    log.line("useUser(" + section.id + "): 成功。Container が UserCard に渡す。", "good");
+    renderSection(section, "取得直後。");
+  });
+}
+
+sections.forEach(loadSection);
+log.line("同じ UserCard 関数で2人を描いています。コピーしたJSXはありません。", "now");
+
+document.getElementById("btn-style").onclick = () => {
+  compact = !compact;
+  log.line(compact
+    ? "UserCard の class だけを変えて、2人とも描き直した。fetch は呼んでいない。"
+    : "見た目を元のカードに戻して描き直した。フォロー状態も取得結果もそのまま。", "good");
+  sections.forEach((section) => renderSection(section, "見た目の差し替え。"));
+};
+
+document.getElementById("btn-reload").onclick = () => {
+  log.line("1人目だけ取り直す。UserCard の関数は変えていない。", "now");
+  loadSection(sections[0]);
+};
+
+const files = {
+  "UserCard.tsx": `type Props = {
+  user: { name: string; role: string };
+  following: boolean;
+  onFollow: () => void;
+};
+
+export function UserCard({ user, following, onFollow }: Props) {
+  return (
+    &lt;article&gt;
+      &lt;strong&gt;{user.name}&lt;/strong&gt;
+      &lt;span&gt;{user.role}&lt;/span&gt;
+      &lt;button onClick={onFollow}&gt;
+        {following ? "解除" : "フォロー"}
+      &lt;/button&gt;
+    &lt;/article&gt;
+  );
+}`,
+  "useUser.ts": `export function useUser(id: number) {
+  const [user, setUser] = useState&lt;User | null&gt;(null);
+  const [status, setStatus] = useState("loading");
+
+  useEffect(() => {
+    let ignore = false;
+    setStatus("loading");
+    fetchUser(id).then((data) => {
+      if (ignore) return;
+      setUser(data);
+      setStatus("success");
+    });
+    return () => { ignore = true; };
+  }, [id]);
+
+  return { user, status };
+}`,
+  "UserSection.tsx": `export function UserSection({ id }: { id: number }) {
+  const { user, status } = useUser(id);
+  const [following, setFollowing] = useState(false);
+  if (status === "loading" || !user) return &lt;p&gt;読み込み中…&lt;/p&gt;;
+  return (
+    &lt;UserCard
+      user={user}
+      following={following}
+      onFollow={() => setFollowing((v) => !v)}
+    /&gt;
+  );
+}`,
+};
+
+const tabs = document.getElementById("file-tabs");
+const body = document.getElementById("file-body");
+Object.keys(files).forEach((name, index) => {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "tab" + (index === 0 ? " on" : "");
+  btn.textContent = name;
+  btn.onclick = () => {
+    tabs.querySelectorAll("button").forEach((el) => el.classList.remove("on"));
+    btn.classList.add("on");
+    body.textContent = files[name].replaceAll("&lt;", "<").replaceAll("&gt;", ">");
+  };
+  tabs.append(btn);
+});
+body.textContent = files["UserCard.tsx"].replaceAll("&lt;", "<").replaceAll("&gt;", ">");
+</script>
+</body>
+</html>

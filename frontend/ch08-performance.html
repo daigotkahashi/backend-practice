@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第8章 パフォーマンス | フロントエンド技能マップ</title>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">優先度 B · CHAPTER 08</span>
+<h1>速くする技術</h1>
+<p class="lead">体感の速さは、送るJavaScriptの量、画面に入ってから読む画像、クリックしてから描画されるまでの時間、あとから要素が割り込んで画面が跳ねること、に分かれます。</p>
+
+<div class="box goal">
+  <span class="box-title">30秒で思い出す</span>
+  <p>Tree Shakingは、使っていないexportを本番バンドルから落とすこと。Lazy Loadingは、必要になるまで画像やJSを取らないこと。Core Web Vitalsは、最大の表示（LCP）、操作から描画まで（INP）、レイアウトのずれ（CLS）の三つ。</p>
+</div>
+
+<h2>1. Tree Shakingは「使っていないexportを落とす」</h2>
+<p>棒の長さは模型です。実測のKBではありません。名前付きで必要なものだけを import し、パッケージが副作用なしと宣言しているとき、使っていない部品は本番のファイルに残りません。</p>
+
+<div class="demo">
+  <div class="row" id="shake-buttons"></div>
+  <pre style="margin-top:12px"><code id="shake-code"></code></pre>
+  <div class="kb-bar" style="margin-top:8px"><div id="shake-fill"></div></div>
+  <p id="shake-label" class="mini-label"></p>
+  <p class="sim">Button 4KB、Modal 18KB、DatePicker 42KB、Chart 120KB、という設定の模型です。</p>
+</div>
+<div class="box tip">
+  <span class="box-title">落ちないとき</span>
+  <code>import _ from "lodash"</code> のように全部を受ける書き方、実行するだけで何かが起きるファイル（計測タグの初期化など）は残ります。<code>import { debounce } from "lodash-es"</code> のように、export単位で分かれた配布物を選びます。
+</div>
+
+<h2>2. 画面の外の画像は、入ってから取る</h2>
+<p>枠の中をスクロールしてください。遅延にすると、見えている枠だけが「取得済み」になります。これはブラウザの IntersectionObserver で、実際に交差したときだけ数えています。JSの分割（React.lazy や next/dynamic）は別物で、画面がそのルートに入るまでそのコンポーネントのファイルをダウンロードしない、という同じ考え方です。</p>
+
+<div class="demo">
+  <div class="row">
+    <button class="btn" id="btn-lazy" type="button">画面に入ってから取得</button>
+    <button class="btn secondary" id="btn-eager" type="button">最初に全部取得</button>
+  </div>
+  <p id="bytes" class="mini-label">取得量: 0 KB</p>
+  <div class="scroller" id="scroller"></div>
+</div>
+
+<h2>3. Core Web Vitals を、この画面で再現する</h2>
+<p>目安は、LCP 2.5秒以内、INP 200ミリ秒以内、CLS 0.1以内です。ここでの数字は、このデモの中で測った移動量と待ち時間です。検索順位そのもののスコアではありません。</p>
+
+<h3>LCP … 一番大きい表示がいつ出るか</h3>
+<div class="demo">
+  <div class="row">
+    <button class="btn secondary" id="btn-lcp-slow" type="button">大きい画像を後から出す</button>
+    <button class="btn" id="btn-lcp-fast" type="button">先に見出しを出す</button>
+  </div>
+  <div class="screen" id="lcp-screen" style="margin-top:10px">
+    <p id="lcp-title">見出しはまだありません。</p>
+    <div id="lcp-hero" class="fake-img" style="display:none;background:#1d4e89">ヒーロー画像</div>
+  </div>
+  <p id="lcp-result" class="mini-label"></p>
+</div>
+
+<h3>INP … 押してから、画面が変わるまで</h3>
+<div class="demo">
+  <div class="row">
+    <button class="btn danger" id="btn-inp-bad" type="button">計算してから文字を変える</button>
+    <button class="btn" id="btn-inp-good" type="button">文字を変えてから計算する</button>
+  </div>
+  <p id="inp-view">まだ押していません。</p>
+  <p id="inp-result" class="mini-label"></p>
+  <p class="sim">悪い方は、文字を変える前に約180msの計算でメインスレッドを塞ぎます。良い方は先に文字を変え、計算は次のタイミングに回します。</p>
+</div>
+
+<h3>CLS … 後から差し込んで、下の文章が跳ねる</h3>
+<div class="demo">
+  <button class="btn" id="btn-cls" type="button">両方に告知を差し込む</button>
+  <div class="cls-grid" style="margin-top:10px">
+    <div class="screen">
+      <div class="mini-label">高さを予約していない</div>
+      <div id="cls-bad"></div>
+      <p id="cls-bad-text" style="margin:8px 0 0">この文章の位置を見てください。</p>
+    </div>
+    <div class="screen">
+      <div class="mini-label">72px を先に空けている</div>
+      <div id="cls-good" style="min-height:72px"></div>
+      <p id="cls-good-text" style="margin:8px 0 0">この文章の位置を見てください。</p>
+    </div>
+  </div>
+  <p id="cls-result" class="mini-label"></p>
+</div>
+
+<h2>見返すチェック</h2>
+<ul>
+  <li>本番バンドルに残るのは、importのグラフから到達でき、副作用で消せないもの</li>
+  <li>画像の遅延と、JSファイルの分割は別の仕組み。どちらも「今見えなければ取らない」</li>
+  <li>跳ねる画面は、差し込む要素の高さを先に空ける。クリックの反応は、描画の前に重い処理を置かない</li>
+</ul>
+
+<div class="done-bar" data-chapter="ch08">
+  <button class="btn secondary" type="button">この章を理解したとして印をつける</button>
+  <span class="done-state"></span>
+</div>
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="demo.js"></script>
+<script>
+const PARTS = [
+  { name: "Button", kb: 4 },
+  { name: "Modal", kb: 18 },
+  { name: "DatePicker", kb: 42 },
+  { name: "Chart", kb: 120 },
+];
+const shakeModes = [
+  {
+    label: "名前付きimport",
+    code: 'import { Button } from "./ui";',
+    note: "Button だけが到達できる。他のexportは本番から落ちる。",
+    kb: 4,
+  },
+  {
+    label: "まとめて受け取る",
+    code: 'import * as ui from "./ui";',
+    note: "どれを使うかバンドラが確定できないと、まとめて残ることがある。",
+    kb: 184,
+  },
+  {
+    label: "副作用のあるimport",
+    code: 'import "./analytics";\nimport { Button } from "./ui";',
+    note: "importしただけで計測を開始するファイルは、使っていなくても残る。",
+    kb: 4 + 30,
+  },
+];
+const shakeCode = document.getElementById("shake-code");
+const shakeFill = document.getElementById("shake-fill");
+const shakeLabel = document.getElementById("shake-label");
+document.getElementById("shake-buttons").append(...shakeModes.map((mode, index) => {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn" + (index ? " secondary" : "");
+  btn.textContent = mode.label;
+  btn.onclick = () => {
+    document.querySelectorAll("#shake-buttons button").forEach((el) => { el.className = "btn secondary"; });
+    btn.className = "btn";
+    shakeCode.textContent = mode.code;
+    const width = Math.min(100, (mode.kb / 184) * 100);
+    shakeFill.style.width = width + "%";
+    shakeLabel.textContent = "模型のサイズ " + mode.kb + " KB。 " + mode.note;
+  };
+  return btn;
+}));
+shakeCode.textContent = shakeModes[0].code;
+shakeFill.style.width = ((4 / 184) * 100) + "%";
+shakeLabel.textContent = "模型のサイズ 4 KB。 " + shakeModes[0].note;
+
+const scroller = document.getElementById("scroller");
+const bytes = document.getElementById("bytes");
+const colors = ["#0d7d68", "#1d4e89", "#a06a00", "#6b3fa0", "#b42318", "#0f6f8a"];
+let observer = null;
+let loadedKb = 0;
+
+function mountImages(lazy) {
+  if (observer) observer.disconnect();
+  scroller.replaceChildren();
+  loadedKb = 0;
+  bytes.textContent = "取得量: 0 KB";
+  for (let i = 0; i < 6; i += 1) {
+    const block = document.createElement("div");
+    block.className = "fake-img";
+    block.style.background = "#c5ceda";
+    block.style.color = "#243044";
+    block.dataset.kb = "80";
+    block.textContent = "画像" + (i + 1) + " · 未取得";
+    scroller.append(block);
+  }
+  const mark = (block) => {
+    if (block.dataset.done) return;
+    block.dataset.done = "1";
+    block.style.background = colors[Number(block.textContent.replace(/\D/g, "")) - 1];
+    block.style.color = "#fff";
+    block.textContent = block.textContent.replace("未取得", "取得済み 80KB");
+    loadedKb += 80;
+    bytes.textContent = "取得量: " + loadedKb + " KB";
+  };
+  if (!lazy) {
+    scroller.querySelectorAll(".fake-img").forEach(mark);
+    return;
+  }
+  observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) mark(entry.target);
+    });
+  }, { root: scroller, threshold: 0.4 });
+  scroller.querySelectorAll(".fake-img").forEach((el) => observer.observe(el));
+}
+document.getElementById("btn-lazy").onclick = () => mountImages(true);
+document.getElementById("btn-eager").onclick = () => mountImages(false);
+mountImages(true);
+
+const lcpTitle = document.getElementById("lcp-title");
+const lcpHero = document.getElementById("lcp-hero");
+const lcpResult = document.getElementById("lcp-result");
+document.getElementById("btn-lcp-slow").onclick = async () => {
+  const start = performance.now();
+  lcpTitle.textContent = "見出しはまだありません。";
+  lcpHero.style.display = "none";
+  await sleep(1200);
+  lcpHero.style.display = "flex";
+  lcpTitle.textContent = "画像が最大の表示になりました。";
+  lcpResult.textContent = "大きい画像が出るまで " + Math.round(performance.now() - start) + " ms。画像がLCPになるページでは、この待ちがそのまま指標になります。";
+};
+document.getElementById("btn-lcp-fast").onclick = () => {
+  const start = performance.now();
+  lcpTitle.textContent = "先に読める見出し。";
+  lcpHero.style.display = "none";
+  lcpResult.textContent = "見出しの表示まで " + Math.round(performance.now() - start) + " ms。本文のテキストを画像の到着待ちにしない、がLCPの基本です。";
+};
+
+function burn(ms) {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {}
+}
+const inpView = document.getElementById("inp-view");
+const inpResult = document.getElementById("inp-result");
+document.getElementById("btn-inp-bad").onclick = () => {
+  const start = performance.now();
+  burn(180);
+  inpView.textContent = "反映しました。";
+  const ms = Math.round(performance.now() - start);
+  inpResult.textContent = "文字が変わるまで " + ms + " ms。200msを超えると、押した感触が遅れます。";
+};
+document.getElementById("btn-inp-good").onclick = () => {
+  const start = performance.now();
+  inpView.textContent = "反映しました。";
+  const ms = Math.round(performance.now() - start);
+  setTimeout(() => burn(180), 0);
+  inpResult.textContent = "文字を変えるまで " + ms + " ms。重い計算は、表示の更新より後ろにずらしました。";
+};
+
+const clsResult = document.getElementById("cls-result");
+function makeBanner() {
+  const banner = document.createElement("div");
+  banner.className = "fake-img";
+  banner.style.background = "#a06a00";
+  banner.style.margin = "0";
+  banner.textContent = "後から来た告知";
+  return banner;
+}
+document.getElementById("btn-cls").onclick = () => {
+  const badSlot = document.getElementById("cls-bad");
+  const goodSlot = document.getElementById("cls-good");
+  const badText = document.getElementById("cls-bad-text");
+  const goodText = document.getElementById("cls-good-text");
+  badSlot.replaceChildren();
+  goodSlot.replaceChildren();
+  const rel = (el) => el.getBoundingClientRect().top - el.parentElement.getBoundingClientRect().top;
+  const badBefore = rel(badText);
+  const goodBefore = rel(goodText);
+  badSlot.append(makeBanner());
+  goodSlot.append(makeBanner());
+  const badDelta = Math.round(rel(badText) - badBefore);
+  const goodDelta = Math.round(rel(goodText) - goodBefore);
+  clsResult.textContent = "予約なしの文章は " + badDelta + " px 動きました。予約ありの文章は " + goodDelta + " px です。先に空けると、告知が入っても下の文章は動きません。";
+};
+</script>
+</body>
+</html>

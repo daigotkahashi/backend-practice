@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第9章 AIのワークフロー | フロントエンド技能マップ</title>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">優先度 B · CHAPTER 09</span>
+<h1>AIに書かせて、自分で読む</h1>
+<p class="lead">Cursorが速いのは、依頼が狭いときです。返ってきた差分を、第1章から第6章の観点で読めることが、チームに渡せる使い方です。生成された説明を、理解の代わりにはしません。</p>
+
+<div class="box goal">
+  <span class="box-title">30秒で思い出す</span>
+  <p>1回の依頼は1つの振る舞い。対象ファイル、やってほしいこと、変えないこと、確認方法を書く。差分を見たら、3状態・型・状態の置き場所・再描画・テストのどれが欠けているかを自分で言う。</p>
+</div>
+
+<h2>1. 同じ課題で、依頼の幅が結果を変える</h2>
+<p>課題は「ユーザー一覧に、読み込み中と失敗を出す」です。下の二つの結果は、このページに書いた見本です。Cursorのその回の出力ではありません。見本と、自分のチャットの差分を並べて読むために置いています。</p>
+
+<div class="cols-2">
+  <div class="panel">
+    <header>依頼「いい感じにして」</header>
+    <ul>
+      <li>無関係な4ファイルのクラス名が変わる</li>
+      <li>users が any[] のまま</li>
+      <li>失敗しても空の一覧に見える</li>
+      <li>説明が「リファクタしました」だけ</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <header>依頼を狭くしたとき</header>
+    <ul>
+      <li>変わったのは UserList.tsx だけ</li>
+      <li>status が loading / success / error</li>
+      <li>users は User[]</li>
+      <li>失敗時はメッセージと再試行</li>
+    </ul>
+  </div>
+</div>
+
+<span class="filename">残してほしい差分の見本</span>
+<pre><code>function UserList() {
+  const [users, setUsers] = useState&lt;User[]&gt;([]);
+  const [status, setStatus] = useState&lt;"loading" | "success" | "error"&gt;("loading");
+  const [error, setError] = useState&lt;string | null&gt;(null);
+
+  async function load() {
+    setStatus("loading");
+    setError(null);
+    try {
+      setUsers(await fetchUsers());
+      setStatus("success");
+    } catch (e) {
+      setStatus("error");
+      setError(e instanceof Error ? e.message : "取得に失敗しました");
+    }
+  }
+}</code></pre>
+
+<h2>2. 依頼文を組み立てる</h2>
+<p>入力すると、チャットに貼る文章が下に出ます。コピーして、対象ファイルを自分の作業のものに変えて使います。</p>
+
+<div class="demo">
+  <div class="demo-grid">
+    <div>
+      <label class="field">対象ファイル
+        <input id="ai-file" type="text" value="src/components/UserList.tsx">
+      </label>
+      <label class="field" style="margin-top:8px">やってほしいこと
+        <textarea id="ai-task" style="min-height:90px">fetchUsers の結果を出す前に、loading と error を分ける。成功したときだけ一覧を出す。</textarea>
+      </label>
+      <label class="field" style="margin-top:8px">確認方法
+        <input id="ai-check" type="text" value="失敗時に再試行ボタンが出ること">
+      </label>
+    </div>
+    <div>
+      <pre style="margin-top:0"><code id="ai-out"></code></pre>
+      <button class="btn" id="ai-copy" type="button">この文章をコピー</button>
+      <p id="ai-copied" class="mini-label"></p>
+    </div>
+  </div>
+</div>
+
+<h2>3. 差分を受け取るたびに見る五つの問い</h2>
+<p>チェックはこのブラウザに残ります。チャットを閉じる前に、五つのうち言えないものがあれば、そこだけ聞き直します。</p>
+<div class="demo" id="review"></div>
+
+<table>
+  <tr><th>問い</th><th>戻る章</th></tr>
+  <tr><td>waiting のあいだ、成功と失敗は排他か</td><td><a href="ch01-async.html">第1章</a></td></tr>
+  <tr><td>any や as で、レスポンスの形を無視していないか</td><td><a href="ch02-types.html">第2章</a></td></tr>
+  <tr><td>新しい state は、その場所でよいか</td><td><a href="ch03-state.html">第3章</a></td></tr>
+  <tr><td>重い部品が、無関係な更新で描き直されないか</td><td><a href="ch05-rerender.html">第5章</a></td></tr>
+  <tr><td>一番大事な操作を、あとで自動確認できるか</td><td><a href="ch06-e2e.html">第6章</a></td></tr>
+</table>
+
+<h2>見返すチェック</h2>
+<ul>
+  <li>依頼は、ファイル・振る舞い・変えないもの・確認方法、の四つがある</li>
+  <li>生成文の「できました」は読まない。差分の状態と型を読む</li>
+  <li>チームに渡すのは、プロンプトではなく、確認できる差分とテスト</li>
+</ul>
+
+<div class="done-bar" data-chapter="ch09">
+  <button class="btn secondary" type="button">この章を理解したとして印をつける</button>
+  <span class="done-state"></span>
+</div>
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="demo.js"></script>
+<script>
+const fileEl = document.getElementById("ai-file");
+const taskEl = document.getElementById("ai-task");
+const checkEl = document.getElementById("ai-check");
+const out = document.getElementById("ai-out");
+
+function buildPrompt() {
+  return [
+    "対象: " + fileEl.value.trim(),
+    "",
+    "やってほしいこと:",
+    taskEl.value.trim(),
+    "",
+    "制約:",
+    "- any を足さない。既存の型を使う",
+    "- loading / success / error を排他にする",
+    "- 対象以外のファイルは変えない",
+    "- CSSと見た目の構造は変えない",
+    "",
+    "確認:",
+    checkEl.value.trim(),
+    "",
+    "差分を出したら止まってください。こちらで読みます。",
+  ].join("\n");
+}
+function paintPrompt() { out.textContent = buildPrompt(); }
+[fileEl, taskEl, checkEl].forEach((el) => el.addEventListener("input", paintPrompt));
+paintPrompt();
+
+document.getElementById("ai-copy").onclick = async () => {
+  const text = buildPrompt();
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  }
+  document.getElementById("ai-copied").textContent = "コピーしました。チャットに貼って、対象ファイル名だけ作業中のものに変えます。";
+};
+
+const REVIEW_KEY = "frontend-ai-review";
+const questions = [
+  "loading のあいだ、空の成功表示を出していない",
+  "失敗したら、前回の成功データを残していない",
+  "新しい値に any や根拠のない as が無い",
+  "足した state は、ローカルかグローバルかサーバー状態か言える",
+  "重い部品へ、毎回新しいオブジェクトや関数を渡していない",
+];
+let saved = [];
+try { saved = JSON.parse(localStorage.getItem(REVIEW_KEY) || "[]"); } catch { saved = []; }
+const box = document.getElementById("review");
+questions.forEach((text, index) => {
+  const label = document.createElement("label");
+  label.className = "checkline";
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = Boolean(saved[index]);
+  input.onchange = () => {
+    saved[index] = input.checked;
+    try { localStorage.setItem(REVIEW_KEY, JSON.stringify(saved)); } catch { /* 保存できなくても読める */ }
+  };
+  const span = document.createElement("span");
+  span.textContent = text;
+  label.append(input, span);
+  box.append(label);
+});
+</script>
+</body>
+</html>

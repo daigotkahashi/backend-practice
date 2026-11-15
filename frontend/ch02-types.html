@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第2章 TypeScriptの型 | フロントエンド技能マップ</title>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">優先度 S · CHAPTER 02</span>
+<h1>APIレスポンスから型を作る</h1>
+<p class="lead">any のままでは、存在しないプロパティを書いても画面を開くまで気づけません。バックエンドと話すときは「このJSONだから、この型」と言える必要があります。</p>
+
+<div class="box goal">
+  <span class="box-title">30秒で思い出す</span>
+  <p>JSONを見て interface の下書きを作り、null や決まった文字列は仕様で狭めます。関数の戻り値にその型を付け、コンポーネントの props へ渡します。型は実行時には消えるので、外部データは「この形のはず」という約束です。</p>
+</div>
+
+<h2 id="draft">1. JSONから型の下書きを作る</h2>
+<p>まずネットワークタブのレスポンスを貼ります。機械的に分かるのは、オブジェクト、配列、string、number、boolean、null までです。null がその項目の本当の型までは、JSONの一回分からは分かりません。</p>
+
+<div class="demo">
+  <div class="demo-grid">
+    <label class="field">レスポンスJSON
+      <textarea id="json-input">{
+  "id": 42,
+  "name": "高橋",
+  "email": null,
+  "role": "member",
+  "tags": ["ui", "react"],
+  "profile": {
+    "bio": "UIを作る人",
+    "website": null
+  }
+}</textarea>
+    </label>
+    <div>
+      <div class="row">
+        <button class="btn" id="btn-infer" type="button">このJSONから型の下書きを作る</button>
+      </div>
+      <pre style="margin-top:12px"><code id="infer-out">ここに型が出ます。</code></pre>
+    </div>
+  </div>
+  <p class="sim">JSON.parse は本物です。TypeScriptのコンパイラは呼んでいません。出るのは「この形から作れる下書き」です。</p>
+</div>
+
+<h2 id="narrow">2. 下書きを、仕様の言葉で狭める</h2>
+<p>生成直後の <code>role</code> はただの <code>string</code> です。API仕様が <code>admin</code> と <code>member</code> だけなら、union にします。<code>email: null</code> は「今回の応答が null だった」だけなので、仕様が文字列または null なら <code>string | null</code> に直します。この一手間が、バックエンドとの共通言語です。</p>
+
+<div class="cols-2">
+  <div>
+    <span class="filename">下書きのまま</span>
+    <pre><code>interface User {
+  id: number;
+  name: string;
+  email: null;
+  role: string;
+  tags: string[];
+  profile: Profile;
+}</code></pre>
+  </div>
+  <div>
+    <span class="filename">仕様で直した型</span>
+    <pre><code>type Role = "admin" | "member";
+
+interface User {
+  id: number;
+  name: string;
+  email: string | null;
+  role: Role;
+  tags: string[];
+  profile: Profile;
+}</code></pre>
+  </div>
+</div>
+
+<h2 id="check">3. 型があると、実行する前に間違いが分かる</h2>
+<p>下のボタンは、TypeScriptがコンパイル時に出す判定と、JavaScriptとして実行したときの結果を並べます。コンパイラはこのページに入っていないので、判定文は同じケースを再現したものです。実行結果の方は、このブラウザで実際に動かしています。</p>
+
+<div class="demo">
+  <div class="row" id="case-buttons"></div>
+  <div class="demo-grid" style="margin-top:12px">
+    <div class="screen">
+      <div class="mini-label">書いているコード</div>
+      <pre style="margin:8px 0 0"><code id="case-code"></code></pre>
+    </div>
+    <div>
+      <div class="screen" id="case-ts"></div>
+      <div class="screen" id="case-js" style="margin-top:8px"></div>
+    </div>
+  </div>
+</div>
+
+<h2 id="any">4. any はチェックを消し、型そのものも実行時には残らない</h2>
+<p><code>as User</code> は「この値は User だ」とコンパイラに宣言するだけで、中身は検査しません。レスポンスから <code>name</code> が欠けていても、型の上では通ったことになり、画面を開いた瞬間に落ちます。</p>
+
+<div class="demo">
+  <div class="demo-grid">
+    <div class="screen">
+      <div class="mini-label">サーバーが実際に返したJSON</div>
+      <pre style="margin:8px 0"><code id="bad-json">{ "id": 42, "role": "member" }</code></pre>
+      <button class="btn danger" id="btn-crash" type="button">name を大文字にする</button>
+    </div>
+    <div class="log" id="log-any" aria-live="polite"></div>
+  </div>
+  <p class="sim">実行時の TypeError は本物です。信頼できない外部JSONを受け取る関数では、型注釈に加えて、必要なキーがあるかを実行時にも見る、が現場の次の一手です（zod などのライブラリ名だけ覚えておけば十分です）。</p>
+</div>
+
+<span class="filename">api.ts</span>
+<pre><code>async function fetchUser(id: number): Promise&lt;User&gt; {
+  const res = await fetch(`/api/users/${id}`);
+  if (!res.ok) throw new Error("取得に失敗しました");
+  return res.json() as Promise&lt;User&gt;;
+}</code></pre>
+
+<h2>5. 現場での一連の流れ</h2>
+<ol>
+  <li>ネットワークタブで、そのエンドポイントのJSONを1件コピーする</li>
+  <li>上のジェネレータで下書きを作り、null と union を仕様書かバックエンドに確認して直す</li>
+  <li><code>fetchUser</code> の戻り値を <code>Promise&lt;User&gt;</code> にする</li>
+  <li>コンポーネントは <code>user: User</code> を props で受け、レスポンスの形を知らない</li>
+</ol>
+<p>会話の例です。「<code>email</code> は未設定のとき null ですか、キーごと落ちますか」「<code>role</code> に増える値はありますか」。この二問が、型を any のままにしない理由です。</p>
+
+<h2>見返すチェック</h2>
+<ul>
+  <li>JSON一回分から作れるのは下書き。null と決まった文字列は仕様で狭める</li>
+  <li><code>user.naem</code> や <code>string | null</code> のまま <code>.toLowerCase()</code> は、実行前に止まる</li>
+  <li>any と <code>as</code> は、そのチェックを消す。実行時には型は残っていない</li>
+</ul>
+
+<div class="done-bar" data-chapter="ch02">
+  <button class="btn secondary" type="button">この章を理解したとして印をつける</button>
+  <span class="done-state"></span>
+</div>
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="demo.js"></script>
+<script>
+function pascal(name) {
+  const cleaned = String(name).replace(/[^a-zA-Z0-9]+/g, " ").trim();
+  if (!cleaned) return "Value";
+  return cleaned.replace(/(^|\s)([a-zA-Z])/g, (_, __, ch) => ch.toUpperCase()).replace(/\s+/g, "");
+}
+
+function infer(value, hint, decls) {
+  if (value === null) return "null";
+  if (Array.isArray(value)) {
+    if (!value.length) return "unknown[]";
+    const itemName = /s$/i.test(hint) ? hint.slice(0, -1) : hint + "Item";
+    return infer(value[0], itemName || "Item", decls) + "[]";
+  }
+  switch (typeof value) {
+    case "string": return "string";
+    case "number": return "number";
+    case "boolean": return "boolean";
+    case "object": {
+      let name = pascal(hint);
+      if (decls.some((d) => d.name === name)) name += decls.length;
+      const fields = Object.entries(value).map(([key, child]) => {
+        return "  " + key + ": " + infer(child, key, decls) + ";";
+      });
+      decls.push("interface " + name + " {\n" + fields.join("\n") + "\n}");
+      return name;
+    }
+    default:
+      return "unknown";
+  }
+}
+
+const out = document.getElementById("infer-out");
+document.getElementById("btn-infer").onclick = () => {
+  let data;
+  try {
+    data = JSON.parse(document.getElementById("json-input").value);
+  } catch (error) {
+    out.textContent = "JSONとして読めません。\n" + error.message;
+    return;
+  }
+  const decls = [];
+  const root = infer(data, "Root", decls);
+  const note = [
+    "// JSONから作った下書き。コンパイラは通っていません。",
+    "// null は「今回の値が null」という意味。仕様に合わせて string | null のように直す。",
+    "// 決まった文字列（role など）は union に狭める。",
+    "",
+  ];
+  out.textContent = note.join("\n") + decls.join("\n\n") + (decls.length ? "\n\n" : "") + "// ルートの型: " + root;
+};
+
+const cases = [
+  {
+    label: "name を大文字にする",
+    code: 'user.name.toUpperCase()',
+    ts: "OK。name は string。",
+    tsKind: "ok",
+    run() { return ({ name: "高橋" }).name.toUpperCase(); },
+  },
+  {
+    label: "プロパティ名を1文字間違える",
+    code: "user.naem",
+    ts: "コンパイルエラー。Property 'naem' does not exist on type 'User'. Did you mean 'name'?",
+    tsKind: "err",
+    run() { return "実行はできるが、値は undefined。画面には何も出ない。"; },
+  },
+  {
+    label: "null かもしれない email を使う",
+    code: "user.email.toLowerCase()",
+    ts: "コンパイルエラー。'user.email' は 'string | null'。null のとき toLowerCase は呼べない。",
+    tsKind: "err",
+    run() {
+      const user = { email: null };
+      return user.email.toLowerCase();
+    },
+  },
+  {
+    label: "null を確認してから使う",
+    code: 'if (user.email) user.email.toLowerCase()',
+    ts: "OK。if の中では string に狭まっている。",
+    tsKind: "ok",
+    run() {
+      const user = { email: null };
+      return user.email ? user.email.toLowerCase() : "（email は null なので何もしない）";
+    },
+  },
+  {
+    label: "仕様にない role を入れる",
+    code: 'user.role = "guest"',
+    ts: 'コンパイルエラー。Type \'"guest"\' is not assignable to type \'"admin" | "member"\'.',
+    tsKind: "err",
+    run() { return "JavaScriptは文字列なら何でも代入できる。型の制約は実行時に消えている。"; },
+  },
+  {
+    label: "any にすると typo が通る",
+    code: "const user: any = data\nuser.naem.toUpperCase()",
+    ts: "any なのでコンパイルエラーは出ない。",
+    tsKind: "err",
+    run() {
+      const user = { name: "高橋" };
+      return user.naem.toUpperCase();
+    },
+  },
+];
+
+const codeEl = document.getElementById("case-code");
+const tsEl = document.getElementById("case-ts");
+const jsEl = document.getElementById("case-js");
+const buttonRow = document.getElementById("case-buttons");
+
+function showCase(item) {
+  codeEl.textContent = item.code;
+  tsEl.innerHTML = "<div class='mini-label'>TypeScriptの判定（再現）</div><p></p>";
+  tsEl.querySelector("p").textContent = item.ts;
+  tsEl.style.borderColor = item.tsKind === "ok" ? "#9fd6c9" : "#e7b3b3";
+  let result;
+  let failed = false;
+  try {
+    result = item.run();
+  } catch (error) {
+    failed = true;
+    result = error.name + ": " + error.message;
+  }
+  jsEl.innerHTML = "<div class='mini-label'>このブラウザでの実行結果</div><p></p>";
+  jsEl.querySelector("p").textContent = String(result);
+  jsEl.style.borderColor = failed ? "#e7b3b3" : "#9fd6c9";
+}
+
+cases.forEach((item, index) => {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn secondary";
+  btn.textContent = item.label;
+  btn.onclick = () => showCase(item);
+  buttonRow.append(btn);
+  if (index === 0) showCase(item);
+});
+
+const logAny = createLog(document.getElementById("log-any"));
+document.getElementById("btn-crash").onclick = () => {
+  const data = { id: 42, role: "member" };
+  logAny.line("res.json() as User は検査せずに通ります。型の上では name があることになっています。", "now");
+  try {
+    const name = data.name.toUpperCase();
+    logAny.line(name, "good");
+  } catch (error) {
+    logAny.line("実行時に落ちました。" + error.name + ": " + error.message, "bad");
+    logAny.line("型はコンパイル後のJavaScriptから消えています。キーの存在は実行時に別途確認します。", "muted");
+  }
+};
+</script>
+</body>
+</html>

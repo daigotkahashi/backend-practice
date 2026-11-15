@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第7章 レンダリング方式 | フロントエンド技能マップ</title>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">優先度 B · CHAPTER 07</span>
+<h1>SSR、SSG、CSR、ISR</h1>
+<p class="lead">四つは「HTMLを、いつ、どこで作るか」の違いです。Next.js を使う理由は、ページごとにこのタイミングを変えられることです。アプリ全体で一つには決めません。</p>
+
+<div class="box goal">
+  <span class="box-title">30秒で思い出す</span>
+  <p>CSRはブラウザがデータを取ってから中身を描く。SSRはリクエストのたびにサーバーがHTMLを作る。SSGはビルド時にHTMLを作り、CDNが配る。ISRは配ったHTMLを、期限が切れたら裏で作り直す。SEOと鮮度とサーバー負荷で選ぶ。</p>
+</div>
+
+<h2>1. リクエストが来てから、画面に中身が出るまで</h2>
+<p>方式を選ぶと、その方式で実際に起きる順番を1ステップずつ進めます。サーバーやCDNはこのページの中の模型です。順番は、各方式の説明として一般的な流れに合わせています。</p>
+
+<div class="demo">
+  <div class="row" id="mode-buttons"></div>
+  <p id="mode-summary"></p>
+  <div class="tl" id="timeline"></div>
+  <div class="row" style="margin-top:12px">
+    <button class="btn" id="btn-play" type="button">最初から再生</button>
+  </div>
+</div>
+
+<table>
+  <tr><th></th><th>HTMLを作るとき</th><th>向く</th><th>弱い</th></tr>
+  <tr><td>CSR</td><td>ブラウザがJSを実行したあと</td><td>管理画面、ログイン後のツール</td><td>最初の中身が遅い。検索向けの本文がHTMLに無い</td></tr>
+  <tr><td>SSR</td><td>リクエストのたび、サーバーで</td><td>人ごとに中身が違い、初回から本文が要るページ</td><td>アクセスの数だけサーバーが働く</td></tr>
+  <tr><td>SSG</td><td>ビルドのとき一度</td><td>更新が少ない記事、ランディング</td><td>公開後の修正は、次のビルドまで反映されない</td></tr>
+  <tr><td>ISR</td><td>最初はビルド、その後は期限ごと</td><td>よく読まれ、数分の古さなら許せる一覧</td><td>期限の直後は、古いHTMLが一度返ることがある</td></tr>
+</table>
+
+<h2>2. ページを見て、方式を選ぶ</h2>
+<p>選んだあと、その方式のタイムラインが上で再生されます。第一候補と違う選び方でも、なぜ弱いかをログに残します。</p>
+
+<div class="demo">
+  <div class="row">
+    <label class="field">ページ
+      <select id="page"></select>
+    </label>
+    <label class="field">方式
+      <select id="pick"></select>
+    </label>
+    <button class="btn" id="btn-judge" type="button">この組み合わせで見る</button>
+  </div>
+  <p id="judge"></p>
+</div>
+
+<h2>3. Next.js では、アプリ全体で一つにしない</h2>
+<p>Pages Router の名前と、今の App Router の挙動は言葉がずれています。会話では古い名前が残っているので、両方をこの表で結びます。</p>
+<table>
+  <tr><th>会話で出る言葉</th><th>Pages Router</th><th>App Router で近いもの</th></tr>
+  <tr><td>SSG</td><td>getStaticProps</td><td>fetch がキャッシュされ、ビルド時に静的なHTMLになるページ</td></tr>
+  <tr><td>SSR</td><td>getServerSideProps</td><td>cookies() や cache: "no-store" で、リクエストごとに描くページ</td></tr>
+  <tr><td>ISR</td><td>getStaticProps の revalidate</td><td>segment の <code>export const revalidate = 60</code></td></tr>
+  <tr><td>CSR</td><td>useEffect 内の fetch</td><td>同じ。useEffect で初めて取る部分だけがCSR</td></tr>
+</table>
+<div class="box warn">
+  <span class="box-title">"use client" は CSR ではない</span>
+  Client Component も、初期状態ではサーバーがHTMLを作って送り、ブラウザがそれを引き継ぎます（ハイドレーション）。<code>"use client"</code> は「このファイルでは useState や onClick を使ってよい」という印です。ブラウザに行ってから初めてデータを取るのは、useEffect の中で fetch した部分だけです。
+</div>
+
+<h2>見返すチェック</h2>
+<ul>
+  <li>選ぶ基準は、HTMLをいつ作るか。SEO、鮮度、サーバー負荷の三つで比べる</li>
+  <li>ISRは「期限が切れたリクエストが、古いHTMLをすぐ返し、裏で作り直す」</li>
+  <li>use client を付けただけでCSRにはならない</li>
+</ul>
+
+<div class="done-bar" data-chapter="ch07">
+  <button class="btn secondary" type="button">この章を理解したとして印をつける</button>
+  <span class="done-state"></span>
+</div>
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="demo.js"></script>
+<script>
+const MODES = {
+  csr: {
+    label: "CSR",
+    summary: "サーバーは空に近いHTMLとJSを返す。中身はブラウザがAPIを叩いてから描く。",
+    steps: [
+      ["server", "ほぼ空のHTMLと、JSファイルへのリンクを返す"],
+      ["browser", "JSをダウンロードして実行する"],
+      ["browser", "ローディングを出す。本文はまだ無い"],
+      ["api", "ブラウザがAPIを叩く"],
+      ["browser", "JSONが返って、初めて本文を描く"],
+    ],
+  },
+  ssr: {
+    label: "SSR",
+    summary: "リクエストのたびにサーバーがデータを取り、本文入りのHTMLを返す。",
+    steps: [
+      ["browser", "ページをリクエストする"],
+      ["server", "そのリクエストのためにAPIへデータを取りに行く"],
+      ["api", "サーバーにJSONを返す"],
+      ["server", "本文が入ったHTMLを作って返す"],
+      ["browser", "HTMLをすぐ表示し、その後JSでクリックを有効にする"],
+    ],
+  },
+  ssg: {
+    label: "SSG",
+    summary: "ビルドのときにHTMLを作り、CDNが同じファイルを配り続ける。",
+    steps: [
+      ["server", "ビルド時にAPIからデータを取り、HTMLファイルを書く"],
+      ["cdn", "そのHTMLをキャッシュする"],
+      ["browser", "リクエストする"],
+      ["cdn", "サーバーを起こさず、キャッシュしたHTMLを返す"],
+      ["browser", "本文が最初から入っている。JSはクリックの引き継ぎだけ"],
+    ],
+  },
+  isr: {
+    label: "ISR",
+    summary: "CDNのHTMLを配り、期限が切れたら裏で作り直す。切れた直後の1回は古いHTMLが返る。",
+    steps: [
+      ["cdn", "期限内なら、キャッシュしたHTMLをすぐ返す"],
+      ["browser", "古い可能性はあるが、待ち時間は短い"],
+      ["cdn", "期限切れ後の最初のリクエストにも、いったん古いHTMLを返す"],
+      ["server", "裏でAPIを叩き、新しいHTMLを作る"],
+      ["cdn", "次のリクエストから、新しいHTMLを返す"],
+    ],
+  },
+};
+
+const PAGES = [
+  { name: "採用ブログの記事", recommend: "ssg", why: "更新が少なく、検索結果から本文が読まれる。" },
+  { name: "社内の管理画面", recommend: "csr", why: "ログイン後だけで、検索に載せる本文が無い。" },
+  { name: "在庫が動く商品ページ", recommend: "isr", why: "アクセスが多く、数分の古さまでなら許容して速く配りたい。" },
+  { name: "ユーザーごとのダッシュボード", recommend: "ssr", why: "人によって中身が違い、初回のHTMLにその人の数字が欲しい。" },
+];
+
+const timeline = document.getElementById("timeline");
+const summary = document.getElementById("mode-summary");
+let current = "ssg";
+let playToken = 0;
+
+function renderSteps(active) {
+  timeline.replaceChildren();
+  MODES[current].steps.forEach(([who, text], index) => {
+    const row = document.createElement("div");
+    row.className = "tl-step" + (index <= active ? " on" : "");
+    const badge = document.createElement("div");
+    badge.className = "tl-who who-" + who;
+    badge.textContent = { browser: "ブラウザ", server: "サーバー", cdn: "CDN", api: "API" }[who];
+    const body = document.createElement("div");
+    body.textContent = (index + 1) + ". " + text;
+    row.append(badge, body);
+    timeline.append(row);
+  });
+}
+
+async function play() {
+  const token = ++playToken;
+  summary.textContent = MODES[current].label + "。 " + MODES[current].summary;
+  for (let i = 0; i < MODES[current].steps.length; i += 1) {
+    if (token !== playToken) return;
+    renderSteps(i);
+    await sleep(700);
+  }
+}
+
+document.getElementById("mode-buttons").append(...Object.entries(MODES).map(([key, mode]) => {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn secondary";
+  btn.textContent = mode.label;
+  btn.onclick = () => {
+    current = key;
+    document.querySelectorAll("#mode-buttons button").forEach((el) => {
+      el.className = "btn" + (el === btn ? "" : " secondary");
+    });
+    play();
+  };
+  return btn;
+}));
+
+document.getElementById("btn-play").onclick = () => play();
+
+const pageSelect = document.getElementById("page");
+const pickSelect = document.getElementById("pick");
+PAGES.forEach((page, index) => {
+  const opt = document.createElement("option");
+  opt.value = String(index);
+  opt.textContent = page.name;
+  pageSelect.append(opt);
+});
+Object.entries(MODES).forEach(([key, mode]) => {
+  const opt = document.createElement("option");
+  opt.value = key;
+  opt.textContent = mode.label;
+  pickSelect.append(opt);
+});
+
+const judge = document.getElementById("judge");
+document.getElementById("btn-judge").onclick = () => {
+  const page = PAGES[Number(pageSelect.value)];
+  const picked = pickSelect.value;
+  current = picked;
+  document.querySelectorAll("#mode-buttons button").forEach((el) => {
+    el.className = "btn" + (el.textContent === MODES[picked].label ? "" : " secondary");
+  });
+  const ok = picked === page.recommend;
+  judge.textContent = (ok ? "第一候補と一致。 " : "第一候補は " + MODES[page.recommend].label + "。 ") + page.why;
+  play();
+};
+
+document.querySelector("#mode-buttons button:nth-child(3)").className = "btn";
+play();
+</script>
+</body>
+</html>

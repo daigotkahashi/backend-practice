@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第1章 非同期処理 | フロントエンド技能マップ</title>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">優先度 S · CHAPTER 01</span>
+<h1>非同期処理（Promise / async・await）</h1>
+<p class="lead">フロントエンドの仕事の中心は、APIからデータが返るのを待って、画面に出すことです。待っている間も画面は生きていて、成功と失敗で表示が分かれます。</p>
+
+<div class="box goal">
+  <span class="box-title">30秒で思い出す</span>
+  <p><code>await</code> の次の行は、今すぐは動きません。Promiseが成功か失敗に決まってから動きます。その間、他の処理は止まりません。画面は <strong>loading / success / error</strong> のどれか一つだけを出します。</p>
+</div>
+
+<p class="jump">この章のデモ: <a href="#block">画面を止める</a> · <a href="#states">3つの状態</a> · <a href="#same">then と await</a> · <a href="#ui">画面の3状態</a> · <a href="#forgot">await忘れ</a> · <a href="#parallel">まとめて待つ</a></p>
+
+<h2 id="block">1. 待っている間に画面を止めてはいけない</h2>
+<p>下の数字は0.1秒ごとに増えます。同期の待ち方は、この時計ごと止めます。非同期の待ち方は、時計を止めたまま数字だけ後で更新します。</p>
+
+<div class="demo">
+  <div class="demo-grid">
+    <div>
+      <div class="mini-label">0.1秒ごとの時計</div>
+      <div class="clock" id="clock">0</div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn danger" id="btn-block" type="button">1.5秒、同期で待つ</button>
+        <button class="btn" id="btn-async" type="button">1.5秒、asyncで待つ</button>
+      </div>
+    </div>
+    <div class="log" id="log-block" aria-live="polite"></div>
+  </div>
+  <p class="sim">同期の待ちは本物のビジーループです。asyncの待ちは本物のPromiseです。</p>
+</div>
+
+<p>同期の1.5秒では、時計がほぼ進みません。ブラウザはJavaScriptを一本の流れで実行していて、その流れを占有すると描画もクリックも止まります。API待ちをこの書き方でやってはいけません。</p>
+<span class="filename">画面を止める書き方 / 止めない書き方</span>
+<pre><code>// これは1.5秒間、スクロールもクリックも止まる
+const end = Date.now() + 1500;
+while (Date.now() &lt; end) {}
+
+// これは1.5秒後に続きが動く。その間も時計は進む
+await new Promise((resolve) =&gt; setTimeout(resolve, 1500));</code></pre>
+
+<h2 id="states">2. Promiseは「まだ / 成功 / 失敗」のどれか</h2>
+<p>API呼び出しは、呼んだ瞬間には結果がありません。Promiseという「後で結果を入れる箱」が返ります。箱の中身は次の三つです。</p>
+<ul>
+  <li><strong>pending</strong> … まだ決まっていない</li>
+  <li><strong>fulfilled</strong> … 成功。値が入っている</li>
+  <li><strong>rejected</strong> … 失敗。理由が入っている</li>
+</ul>
+
+<div class="demo">
+  <div class="row" id="pills">
+    <span class="chip idle" data-state="pending">pending</span>
+    <span class="chip idle" data-state="fulfilled">fulfilled</span>
+    <span class="chip idle" data-state="rejected">rejected</span>
+  </div>
+  <div class="row" style="margin:12px 0">
+    <button class="btn" id="btn-ok" type="button">成功するAPI</button>
+    <button class="btn danger" id="btn-ng" type="button">失敗するAPI</button>
+  </div>
+  <div class="log" id="log-promise" aria-live="polite"></div>
+  <p class="sim">サーバーの代わりに0.8秒の setTimeout を使っています。状態の遷移は本物のPromiseです。</p>
+</div>
+
+<span class="filename">fetchUser.js</span>
+<pre><code>function fetchUser(ok) {
+  return new Promise((resolve, reject) =&gt; {
+    setTimeout(() =&gt; {
+      if (ok) resolve({ id: 1, name: "高橋" });
+      else reject(new Error("500 Internal Server Error"));
+    }, 800);
+  });
+}</code></pre>
+
+<h2 id="same">3. async/await は .then と同じ仕組み</h2>
+<p>見た目が違うだけで、待っているものは同じPromiseです。新しいボタンを覚える必要はありません。<code>await</code> は「このPromiseが決まるまで、この関数の続きを止めておけ」です。ファイルの他の部分は止まりません。</p>
+
+<div class="demo">
+  <div class="row">
+    <button class="btn secondary" id="btn-then" type="button">.then で書く</button>
+    <button class="btn secondary" id="btn-await" type="button">async/await で書く</button>
+  </div>
+  <div class="log" id="log-same" aria-live="polite" style="margin-top:12px"></div>
+</div>
+
+<div class="cols-2">
+  <div>
+    <span class="filename">then.js</span>
+    <pre><code>fetchUser(true).then((user) =&gt; {
+  console.log(user.name);
+}).catch((error) =&gt; {
+  console.log(error.message);
+});</code></pre>
+  </div>
+  <div>
+    <span class="filename">await.js</span>
+    <pre><code>try {
+  const user = await fetchUser(true);
+  console.log(user.name);
+} catch (error) {
+  console.log(error.message);
+}</code></pre>
+  </div>
+</div>
+
+<h2 id="ui">4. 画面は loading / success / error のどれか一つ</h2>
+<p>データを待っている間に空の一覧を出すと、「データが無い」のか「まだ来ていない」のかが区別できません。失敗したのに前回の成功データを残すと、古い情報が正しいように見えます。三つの状態を排他にします。</p>
+
+<div class="demo">
+  <div class="demo-grid">
+    <div class="screen" id="user-screen">
+      <span class="chip idle" id="user-chip">idle</span>
+      <div id="user-body" style="margin-top:10px">まだ取得していません。</div>
+    </div>
+    <div class="log" id="log-ui" aria-live="polite"></div>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <button class="btn" id="btn-load-ok" type="button">ユーザーを取得</button>
+    <button class="btn danger" id="btn-load-ng" type="button">失敗させる</button>
+  </div>
+</div>
+
+<span class="filename">loadUser.ts</span>
+<pre><code>async function loadUser() {
+  setStatus("loading");
+  setError(null);
+  try {
+    const user = await fetchUser(true);
+    setUser(user);
+    setStatus("success");
+  } catch (error) {
+    setUser(null);
+    setStatus("error");
+    setError(error instanceof Error ? error.message : "不明なエラー");
+  }
+}</code></pre>
+<div class="box tip">
+  <span class="box-title">画面の対応</span>
+  loading はスピナーだけ。success はデータだけ。error はメッセージと再試行だけ。再試行のときは error を消してから、また loading に戻します。上のデモの「もう一度」がそれです。
+</div>
+
+<h2 id="forgot">5. await を忘れると、データではなく箱が表示される</h2>
+<p>Promiseを待たずに画面へ出すと、中身のユーザーではなく箱そのものが文字列になります。ブラウザでは <code>[object Promise]</code> です。あとから中身が届いても、もう誰も受け取っていません。</p>
+
+<div class="demo">
+  <div class="demo-grid">
+    <div class="screen">
+      <div class="mini-label">画面に出ている文字列</div>
+      <p id="forgot-view">（まだ）</p>
+    </div>
+    <div class="log" id="log-forgot" aria-live="polite"></div>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <button class="btn danger" id="btn-forgot" type="button">awaitを忘れて表示する</button>
+    <button class="btn" id="btn-remember" type="button">awaitしてから表示する</button>
+  </div>
+</div>
+
+<h2 id="parallel">6. 互いを待たない通信は Promise.all</h2>
+<p>プロフィール、通知、権限を順に待つと、遅延が足し算になります。三つの結果が全部必要で、互いの結果に依存しないなら、同時に始めて全部終わるのを待ちます。</p>
+
+<div class="demo">
+  <div id="bars"></div>
+  <div class="row">
+    <button class="btn secondary" id="btn-seq" type="button">1つずつ待つ</button>
+    <button class="btn" id="btn-all" type="button">Promise.all で同時に待つ</button>
+  </div>
+  <p id="elapsed" class="mini-label">まだ実行していません。</p>
+  <p class="sim">各APIは0.7秒です。直列なら約2.1秒、同時なら約0.7秒になります。</p>
+</div>
+
+<span class="filename">parallel.ts</span>
+<pre><code>// 直列。約2.1秒
+const profile = await fetchProfile();
+const notices = await fetchNotices();
+const perms = await fetchPerms();
+
+// 同時。約0.7秒。どれか1つでも失敗すると全体が失敗する
+const [profile, notices, perms] = await Promise.all([
+  fetchProfile(),
+  fetchNotices(),
+  fetchPerms(),
+]);</code></pre>
+<div class="box warn">
+  <span class="box-title">全部が落ちてほしくないとき</span>
+  <code>Promise.all</code> は一つでも reject すると、残りを待たずに失敗になります。失敗してもよい通信が混ざるときは <code>Promise.allSettled</code> を使い、成功したものだけ画面に出します。
+</div>
+
+<h2>見返すチェック</h2>
+<ul>
+  <li>await の次の行は、Promiseが決まってから動く。その間も時計は進む</li>
+  <li>画面は loading / success / error のどれか一つ。失敗したら成功データを残さない</li>
+  <li>await を忘れた表示は <code>[object Promise]</code></li>
+  <li>依存しない通信は Promise.all。依存する通信（IDを受け取ってから詳細を取る）は直列のまま</li>
+</ul>
+
+<div class="done-bar" data-chapter="ch01">
+  <button class="btn secondary" type="button">この章を理解したとして印をつける</button>
+  <span class="done-state"></span>
+</div>
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="demo.js"></script>
+<script>
+const clockEl = document.getElementById("clock");
+let ticks = 0;
+setInterval(() => { ticks += 1; clockEl.textContent = String(ticks); }, 100);
+
+const logBlock = createLog(document.getElementById("log-block"));
+let busy = false;
+
+document.getElementById("btn-block").onclick = async () => {
+  if (busy) return;
+  busy = true;
+  const before = ticks;
+  logBlock.line("メインスレッドを1.5秒占有します。時計を見てください。", "now");
+  await sleep(40);
+  const end = performance.now() + 1500;
+  while (performance.now() < end) {}
+  const moved = ticks - before;
+  logBlock.line("占有が終わりました。1.5秒のあいだ時計は " + moved + " 回しか進んでいません（本来は約15回）。", "bad");
+  busy = false;
+};
+
+document.getElementById("btn-async").onclick = async () => {
+  if (busy) return;
+  busy = true;
+  const before = ticks;
+  logBlock.line("Promiseを返して、スレッドを空けます。", "now");
+  await sleep(1500);
+  const moved = ticks - before;
+  logBlock.line("1.5秒後に続きが動きました。時計は " + moved + " 回進んでいます。", "good");
+  busy = false;
+};
+
+function fetchUser(ok) {
+  return new Promise((resolve, reject) => {
+    setTimeout(() => {
+      if (ok) resolve({ id: 1, name: "高橋" });
+      else reject(new Error("500 Internal Server Error"));
+    }, 800);
+  });
+}
+
+function paintPromise(state) {
+  document.querySelectorAll("#pills .chip").forEach((el) => {
+    const on = el.dataset.state === state;
+    el.className = "chip " + (on ? (state === "rejected" ? "err" : state === "fulfilled" ? "ok" : "loading") : "idle");
+  });
+}
+
+const logP = createLog(document.getElementById("log-promise"));
+async function runFetch(ok) {
+  paintPromise("pending");
+  logP.line("fetchUser() を呼びました。いま箱の中身は pending です。", "now");
+  try {
+    const user = await fetchUser(ok);
+    paintPromise("fulfilled");
+    logP.line("fulfilled。値は " + JSON.stringify(user) + "。await の次の行がここです。", "good");
+  } catch (error) {
+    paintPromise("rejected");
+    logP.line("rejected。catch に入りました。理由: " + error.message, "bad");
+  }
+}
+document.getElementById("btn-ok").onclick = () => runFetch(true);
+document.getElementById("btn-ng").onclick = () => runFetch(false);
+
+const logSame = createLog(document.getElementById("log-same"));
+document.getElementById("btn-then").onclick = () => {
+  logSame.line(".then を登録して、この関数は一旦終わります。", "now");
+  fetchUser(true).then((user) => {
+    logSame.line("then の中。name = " + user.name, "good");
+  });
+  logSame.line("then の登録の直後。ユーザーはまだ居ません。", "muted");
+};
+document.getElementById("btn-await").onclick = async () => {
+  logSame.line("await の前。関数の続きは予約されます。", "now");
+  const user = await fetchUser(true);
+  logSame.line("await の次の行。name = " + user.name, "good");
+};
+
+const chip = document.getElementById("user-chip");
+const body = document.getElementById("user-body");
+const logUi = createLog(document.getElementById("log-ui"));
+
+function setScreen(status, node) {
+  const map = { idle: ["idle", "idle"], loading: ["loading", "loading"], success: ["ok", "success"], error: ["err", "error"] };
+  chip.className = "chip " + map[status][0];
+  chip.textContent = map[status][1];
+  body.replaceChildren(node);
+}
+
+async function loadUser(ok) {
+  setScreen("loading", document.createTextNode("取得しています…"));
+  logUi.line("status = loading。成功データは出していません。", "now");
+  try {
+    const user = await fetchUser(ok);
+    const wrap = document.createElement("div");
+    wrap.innerHTML = "<strong></strong><div class='mini-label'>id <span></span></div>";
+    wrap.querySelector("strong").textContent = user.name;
+    wrap.querySelector("span").textContent = String(user.id);
+    setScreen("success", wrap);
+    logUi.line("status = success。画面には名前だけを出しました。", "good");
+  } catch (error) {
+    const wrap = document.createElement("div");
+    const p = document.createElement("p");
+    p.textContent = error.message;
+    const retry = document.createElement("button");
+    retry.className = "btn";
+    retry.type = "button";
+    retry.textContent = "もう一度";
+    retry.onclick = () => loadUser(true);
+    wrap.append(p, retry);
+    setScreen("error", wrap);
+    logUi.line("status = error。前回の成功データは捨てて、再試行だけを出しました。", "bad");
+  }
+}
+document.getElementById("btn-load-ok").onclick = () => loadUser(true);
+document.getElementById("btn-load-ng").onclick = () => loadUser(false);
+
+const forgotView = document.getElementById("forgot-view");
+const logForgot = createLog(document.getElementById("log-forgot"));
+document.getElementById("btn-forgot").onclick = () => {
+  const box = fetchUser(true);
+  forgotView.textContent = String(box);
+  logForgot.line("待たずに String(promise) を出しました。表示は [object Promise] です。", "bad");
+  box.then((user) => {
+    logForgot.line("0.8秒後、中身 " + user.name + " は届きましたが、画面はもう更新しません。", "muted");
+  });
+};
+document.getElementById("btn-remember").onclick = async () => {
+  logForgot.line("await してから名前を出します。", "now");
+  const user = await fetchUser(true);
+  forgotView.textContent = user.name;
+  logForgot.line("画面の文字列は「" + user.name + "」です。", "good");
+};
+
+const bars = document.getElementById("bars");
+const elapsed = document.getElementById("elapsed");
+const jobs = [
+  ["プロフィール", "#0d7d68"],
+  ["通知", "#1d4e89"],
+  ["権限", "#a06a00"],
+];
+const fills = jobs.map(([name, color]) => {
+  const wrap = document.createElement("div");
+  wrap.style.marginBottom = "10px";
+  wrap.innerHTML = "<div class='mini-label'></div><div class='bar-track'><div class='bar-fill'></div></div>";
+  wrap.querySelector(".mini-label").textContent = name + "（0.7秒）";
+  const fill = wrap.querySelector(".bar-fill");
+  fill.style.background = color;
+  bars.append(wrap);
+  return fill;
+});
+
+function resetBars() {
+  fills.forEach((fill) => { fill.style.width = "0%"; });
+}
+function animateBar(index, ms) {
+  const fill = fills[index];
+  const start = performance.now();
+  return new Promise((resolve) => {
+    const timer = setInterval(() => {
+      const ratio = Math.min(1, (performance.now() - start) / ms);
+      fill.style.width = (ratio * 100) + "%";
+      if (ratio === 1) { clearInterval(timer); resolve(jobs[index][0]); }
+    }, 40);
+  });
+}
+let racing = false;
+async function race(parallel) {
+  if (racing) return;
+  racing = true;
+  resetBars();
+  const start = performance.now();
+  if (parallel) {
+    await Promise.all(jobs.map((_, i) => animateBar(i, 700)));
+  } else {
+    for (let i = 0; i < jobs.length; i += 1) await animateBar(i, 700);
+  }
+  const sec = ((performance.now() - start) / 1000).toFixed(1);
+  elapsed.textContent = (parallel ? "Promise.all" : "直列") + " の経過は約 " + sec + " 秒でした。";
+  racing = false;
+}
+document.getElementById("btn-seq").onclick = () => race(false);
+document.getElementById("btn-all").onclick = () => race(true);
+</script>
+</body>
+</html>

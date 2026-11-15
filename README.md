@@ -19,3 +19,11 @@ open index.html
 | `style.css` / `nav.js` | 全ページ共通のデザインとサイドバー |
 
 各章にはゴール・実行できるコード・演習問題が付いています。第1章から順に進めてください。
+
+## フロントエンド技能マップ
+
+`frontend/index.html` は別カリキュラムです。非同期処理、TypeScriptの型、状態の置き場所、PlaywrightによるE2Eなどを、ブラウザ上の動くデモで見返せます。
+
+```bash
+open frontend/index.html
+```

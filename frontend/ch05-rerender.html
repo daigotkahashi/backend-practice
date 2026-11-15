@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第5章 再レンダリング | フロントエンド技能マップ</title>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<div class="layout">
+<nav id="sidebar"></nav>
+<main>
+<article>
+
+<span class="chapter-label">優先度 A · CHAPTER 05</span>
+<h1>不要な再描画を止める</h1>
+<p class="lead">Reactは、state が変わったコンポーネントと、その子を描き直します。Rive のような重い見た目が「検索文字と無関係な更新」で描き直されると、画面がカクつきます。memo はその子を「props が同じなら描き直さない」にします。</p>
+
+<div class="box goal">
+  <span class="box-title">30秒で思い出す</span>
+  <p><code>memo</code> は props の参照が同じときだけスキップします。親が毎回帰す新しい関数や新しいオブジェクトを渡すと、中身が同じでもスキップできません。<code>useCallback</code> と <code>useMemo</code> は、その参照を保つ道具です。全部には付けません。</p>
+</div>
+
+<h2>1. 親の更新が、重い子まで届く</h2>
+<p>おすすめの押し順です。何も付けずに「関係ない更新」を押すと、リストもRiveも動きます。memo だけ付けても、親が毎回新しい配列と新しい関数を渡すのでスキップしません。「関数を固定」と「絞り込みを useMemo」を両方付けて、もう一度押すとリストだけスキップします。検索文字を変えたときは、リストが描き直すのが正しいです。</p>
+
+<div class="demo">
+  <div class="row" style="margin-bottom:10px">
+    <label class="checkline"><input type="checkbox" id="opt-memo"> リストを memo する</label>
+    <label class="checkline"><input type="checkbox" id="opt-cb"> 渡す関数を useCallback で固定</label>
+    <label class="checkline"><input type="checkbox" id="opt-memoize"> 絞り込みを useMemo する</label>
+    <label class="checkline"><input type="checkbox" id="opt-rive"> Riveを memo する</label>
+    <label class="checkline"><input type="checkbox" id="opt-stale"> 依存配列から query を外す（壊す）</label>
+  </div>
+  <div class="rend" id="box-parent">
+    <header>親 App <span>再実行 <span class="count" id="n-parent">0</span></span></header>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="btn-tick" type="button">関係ない状態を更新</button>
+      <input id="query" type="search" placeholder="リストを検索" value="">
+    </div>
+    <p class="mini-label" id="parent-note">通知バッジ用の数字: 0</p>
+  </div>
+  <div class="split-3" style="margin-top:10px">
+    <div class="rend" id="box-list">
+      <header>記事リスト <span>再実行 <span class="count" id="n-list">0</span></span></header>
+      <p class="mini-label" id="list-note">絞り込み 0ms · 0件</p>
+    </div>
+    <div class="rend" id="box-rive">
+      <header>Riveの見立て <span>再実行 <span class="count" id="n-rive">0</span></span></header>
+      <p class="mini-label" id="rive-note">ここが描き直されるたびに、アニメーションが止まる想定です。</p>
+    </div>
+    <div class="rend" id="box-badge">
+      <header>バッジ（memoなし） <span>再実行 <span class="count" id="n-badge">0</span></span></header>
+      <p class="mini-label" id="badge-note">親の数字を表示するので、更新のたびに描き直す。</p>
+    </div>
+  </div>
+  <div class="log" id="log-render" aria-live="polite" style="margin-top:12px"></div>
+  <p class="sim">3000件の絞り込みに、計測できるよう20msの待ちを足しています。memo の判定ルールは React と同じ「props の参照が前回と違うか」です。React本体は読んでいません。</p>
+</div>
+
+<h2>2. なぜ memo だけでは足りないか</h2>
+<p>親の関数の中で <code>onClick={() =&gt; ...}</code> と書くと、描画のたびに新しい関数が生まれます。リストから見ると props が変わったので、memo はスキップしません。useCallback は「依存が同じなら、前回の関数を渡す」です。</p>
+<p>useMemo は値版です。絞り込み結果の配列を、query が同じあいだ再利用します。依存配列から query を外すと、検索しても古い結果のままになります。下のチェックでその壊れ方を見られます。</p>
+
+<span class="filename">App.tsx</span>
+<pre><code>const List = memo(function List({ items, onOpen }) {
+  return &lt;ul&gt;{items.map((item) =&gt; (
+    &lt;li key={item.id} onClick={() =&gt; onOpen(item.id)}&gt;{item.title}&lt;/li&gt;
+  ))}&lt;/ul&gt;;
+});
+
+function App() {
+  const [tick, setTick] = useState(0);
+  const [query, setQuery] = useState("");
+  const items = useMemo(
+    () =&gt; allItems.filter((item) =&gt; item.title.includes(query)),
+    [query]
+  );
+  const onOpen = useCallback((id: number) =&gt; {
+    open(id);
+  }, []);
+  return (
+    &lt;&gt;
+      &lt;button onClick={() =&gt; setTick((n) =&gt; n + 1)}&gt;{tick}&lt;/button&gt;
+      &lt;List items={items} onOpen={onOpen} /&gt;
+      &lt;RivePreview /&gt;
+    &lt;/&gt;
+  );
+}</code></pre>
+
+<h2>3. 付ける場所、付けない場所</h2>
+<ul>
+  <li>付ける: 描画が重い、かつ親の無関係な更新が届いている部品。アニメーション、長いリスト、大きな表</li>
+  <li>付けない: ボタン一個、テキスト一個。比較のコストの方が大きい</li>
+  <li>先にやる: 状態の置き場所を直す（第3章）。無関係な state を親から下ろすだけで、memo が要らなくなることが多い</li>
+</ul>
+
+<h2>見返すチェック</h2>
+<ul>
+  <li>memo は「props の参照が同じなら子を描き直さない」</li>
+  <li>毎回新しい関数を渡すと memo は効かない。効かせるなら useCallback</li>
+  <li>useMemo の依存配列を欠くと、見た目は速く、中身は古くなる</li>
+</ul>
+
+<div class="done-bar" data-chapter="ch05">
+  <button class="btn secondary" type="button">この章を理解したとして印をつける</button>
+  <span class="done-state"></span>
+</div>
+<div id="pager"></div>
+</article>
+</main>
+</div>
+<script src="nav.js"></script>
+<script src="demo.js"></script>
+<script>
+const items = Array.from({ length: 3000 }, (_, i) => "記事" + i);
+const log = createLog(document.getElementById("log-render"));
+const opts = {
+  memo: document.getElementById("opt-memo"),
+  cb: document.getElementById("opt-cb"),
+  memoize: document.getElementById("opt-memoize"),
+  rive: document.getElementById("opt-rive"),
+  stale: document.getElementById("opt-stale"),
+};
+let tick = 0;
+let query = "";
+let counts = { parent: 0, list: 0, rive: 0, badge: 0 };
+let cache = null;
+let fnVersion = 0;
+let seenItems = null;
+let seenFn = null;
+
+function burn() {
+  const start = performance.now();
+  const end = start + 20;
+  while (performance.now() < end) {}
+  return performance.now() - start;
+}
+
+function filterItems(q) {
+  const ms = burn();
+  const list = items.filter((title) => title.includes(q));
+  return { list, ms };
+}
+
+function render(reason) {
+  counts.parent += 1;
+  document.getElementById("n-parent").textContent = String(counts.parent);
+  document.getElementById("parent-note").textContent = "通知バッジ用の数字: " + tick;
+  flash(document.getElementById("box-parent"));
+
+  if (!opts.cb.checked) fnVersion += 1;
+
+  let ms = 0;
+  let filterNote = "";
+  if (!cache) {
+    const result = filterItems(query);
+    cache = { query, items: result.list };
+    ms = result.ms;
+    filterNote = "絞り込みを実行し、新しい配列を作りました（" + ms.toFixed(0) + "ms）。";
+  } else if (opts.stale.checked) {
+    filterNote = query === cache.query
+      ? "壊した useMemo が、前回の配列を返しました。"
+      : "依存配列に query が無いので、入力「" + query + "」を無視し、前回の " + cache.items.length + " 件を返しました。";
+  } else if (opts.memoize.checked && cache.query === query) {
+    filterNote = "useMemo が同じ query の配列を再利用しました（0ms）。";
+  } else {
+    const result = filterItems(query);
+    cache = { query, items: result.list };
+    ms = result.ms;
+    filterNote = "絞り込みを実行し、新しい配列を作りました（" + ms.toFixed(0) + "ms）。";
+  }
+
+  const itemsChanged = cache.items !== seenItems;
+  const fnChanged = fnVersion !== seenFn;
+  const listRuns = !opts.memo.checked || seenItems === null || itemsChanged || fnChanged;
+  if (listRuns) {
+    counts.list += 1;
+    seenItems = cache.items;
+    seenFn = fnVersion;
+    document.getElementById("box-list").classList.remove("skip");
+    flash(document.getElementById("box-list"));
+    const why = !opts.memo.checked
+      ? "memo が無いので、親と一緒に描き直しました。"
+      : itemsChanged
+        ? "渡された配列の参照が新しいので、描き直しました。"
+        : "渡された関数が新しいので、描き直しました。";
+    log.line("リスト: " + why + reason + filterNote, "now");
+  } else {
+    document.getElementById("box-list").classList.add("skip");
+    const kind = query !== cache.query ? "bad" : "good";
+    log.line("リスト: memo でスキップ。配列も関数も前回と同じ参照です。" + filterNote, kind);
+  }
+  document.getElementById("n-list").textContent = String(counts.list);
+  document.getElementById("list-note").textContent = "表示 " + cache.items.length + " 件。 " + filterNote;
+
+  counts.badge += 1;
+  document.getElementById("n-badge").textContent = String(counts.badge);
+  document.getElementById("badge-note").textContent = "バッジの数字は " + tick + "。この数字を表示するので、更新のたびに描く。";
+  flash(document.getElementById("box-badge"));
+
+  const riveBox = document.getElementById("box-rive");
+  if (opts.rive.checked && counts.rive > 0) {
+    riveBox.classList.add("skip");
+    log.line("Rive: props が無く、memo 済みなのでスキップしました。", "good");
+  } else {
+    counts.rive += 1;
+    riveBox.classList.remove("skip");
+    flash(riveBox);
+    if (counts.parent > 1) {
+      log.line("Rive: memo していないので、関係ない更新でも再実行 " + counts.rive + " 回目。", "bad");
+    }
+  }
+  document.getElementById("n-rive").textContent = String(counts.rive);
+}
+
+document.getElementById("btn-tick").onclick = () => {
+  tick += 1;
+  render("きっかけは、関係ない数字の更新です。");
+};
+
+document.getElementById("query").oninput = (event) => {
+  query = event.target.value;
+  render("きっかけは、検索文字の変更です。");
+};
+
+opts.cb.onchange = () => {
+  log.line(opts.cb.checked
+    ? "次の描画から、リストへ渡す関数は同じ参照です。"
+    : "次の描画から、関数を毎回作ります。memo していてもスキップできません。", "muted");
+};
+opts.memo.onchange = () => {
+  log.line(opts.memo.checked
+    ? "リストを memo しました。配列と関数の参照が両方同じときだけスキップします。"
+    : "memo を外しました。親が描き直るたびにリストも描き直します。", "muted");
+};
+opts.rive.onchange = () => {
+  log.line(opts.rive.checked
+    ? "Riveを memo しました。props が無いので、次の親の更新ではスキップします。"
+    : "Riveの memo を外しました。", "muted");
+};
+
+log.line("初期描画です。まず「関係ない状態を更新」を押してください。", "now");
+render("初期描画です。");
+</script>
+</body>
+</html>
