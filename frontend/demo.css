@@ -291,6 +291,12 @@ textarea {
 
 .filetab pre { margin-top: 8px; }
 
+.run { margin-top: 14px; }
+.run.on pre {
+  outline: 2px solid #2fbf9f;
+  outline-offset: 2px;
+}
+
 @media (max-width: 860px) {
   .demo-grid, .split-3, .cols-2 { grid-template-columns: 1fr; }
 }
