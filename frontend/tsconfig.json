@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "exercises",
+    "shared",
+    "playground",
+    "scripts",
+    "vite.config.ts",
+    "playwright.config.ts",
+    "vitest.setup.ts"
+  ],
+  "exclude": [
+    "exercises/*/types.check.ts"
+  ]
+}

@@ -20,10 +20,13 @@ open index.html
 
 各章にはゴール・実行できるコード・演習問題が付いています。第1章から順に進めてください。
 
-## フロントエンド技能マップ
+## フロントエンド・ドリル
 
-`frontend/index.html` は別カリキュラムです。非同期処理、TypeScriptの型、状態の置き場所、PlaywrightによるE2Eなどを、ブラウザ上の動くデモで見返せます。
+`frontend/` は別カリキュラムです。非同期処理、TypeScriptの型、状態の置き場所、Playwright による E2E などを、
+**自分でコードを書き、用意されたテストで採点する**課題集（19題）です。詳しくは [frontend/README.md](frontend/README.md)。
 
 ```bash
-open frontend/index.html
+cd frontend
+npm install
+npm run status
 ```
